@@ -180,6 +180,10 @@ main { padding: 0 12px; }
 .lista .st { font-size: 12px; display: block; text-align: right; color: var(--muted); }
 .lista .st.pend { color: var(--warn); }
 .lista .st.err { color: var(--danger); }
+/* Movimientos: color de fila según de quién es (igual en modo claro y oscuro) */
+#listaMovs li.de-fran { background: #bae6fd; --text: #0b0d10; --muted: #334155; --ingreso: #1e3a8a; --warn: #92400e; --danger: #991b1b; --line: #93c5e8; color: var(--text); }
+#listaMovs li.de-cami { background: #fbcfe8; --text: #0b0d10; --muted: #4a3340; --ingreso: #1e3a8a; --warn: #92400e; --danger: #991b1b; --line: #f0a9cf; color: var(--text); }
+#listaMovs li.de-comp { background: #14532d; --text: #eef6f1; --muted: #b5d3c1; --ingreso: #bcd2ff; --warn: #fcd38d; --danger: #fca5a5; --line: #0f3f22; color: var(--text); }
 .vacio, .ayuda { color: var(--muted); font-size: 14px; text-align: center; padding: 8px; }
 .ayuda { text-align: left; }
 

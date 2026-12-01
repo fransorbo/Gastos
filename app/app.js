@@ -1,7 +1,7 @@
 /* Gastos F&C — PWA para cargar gastos e ingresos en Google Sheets. */
 'use strict';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 
 /* ============================ Utilidades ============================ */
 
@@ -100,7 +100,7 @@ const CONFIG_POR_DEFECTO = {
   },
   reparto: { 'Alquiler': { fran: 1, cami: 0 }, 'Servicios de Casa': { fran: 1, cami: 0 } },
   pctIngresos: {},
-  tiposIngreso: ['Sueldo', 'Paro', 'Extra-freelance', 'Reembolso-devolución'],
+  tiposIngreso: ['Sueldo', 'Paro', 'Extra-freelance', 'Reembolso-devolución', 'Intereses'],
 };
 
 let cfg = LS.get('config', null) || CONFIG_POR_DEFECTO;
@@ -159,10 +159,12 @@ function dividirCuotas(total, n) {
   out[0] += cent - base * n;
   return out.map(c => c / 100);
 }
-function sumarDias(fechaStr, dias) {
+/** Mismo día n meses después; si ese mes es más corto, el último día (31/01 + 1 → 28/02). */
+function sumarMeses(fechaStr, n) {
   const [y, m, d] = fechaStr.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + dias));
-  return dt.toISOString().slice(0, 10);
+  const tot = (m - 1) + n, yy = y + Math.floor(tot / 12), mm = tot % 12;
+  const fin = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
+  return `${yy}-${String(mm + 1).padStart(2, '0')}-${String(Math.min(d, fin)).padStart(2, '0')}`;
 }
 const esCuota = m => /-c\d+$/.test(String(m.id || ''));
 const grupoCuota = m => String(m.id).replace(/-c\d+$/, '');
@@ -304,9 +306,9 @@ function pintarCuotas() {
   const total = parseImporte(f.importe);
   if (!(total > 0)) { $('#cuotasResumen').textContent = 'Pon el precio total arriba'; return; }
   const partes = dividirCuotas(total, f.cuotas);
-  const ultima = sumarDias(f.fecha, 30 * (f.cuotas - 1));
+  const ultima = sumarMeses(f.fecha, f.cuotas - 1);
   const iguales = partes.every(p => p === partes[partes.length - 1]);
-  $('#cuotasResumen').textContent = `${f.cuotas} × ${fmtEUR(partes[partes.length - 1])}${iguales ? '' : ' (1ª ' + fmtEUR(partes[0]) + ')'} · cada 30 días hasta el ${fmtCorta(ultima)}/${ultima.slice(2, 4)}`;
+  $('#cuotasResumen').textContent = `${f.cuotas} × ${fmtEUR(partes[partes.length - 1])}${iguales ? '' : ' (1ª ' + fmtEUR(partes[0]) + ')'} · una por mes hasta el ${fmtCorta(ultima)}/${ultima.slice(2, 4)}`;
   if (!f.id) $('#guardar').textContent = `Guardar ${f.cuotas} cuotas`;
 }
 
@@ -453,7 +455,7 @@ async function guardar() {
   };
   const eraEdicion = !!f.id;
 
-  // Cuotas: una línea por cuota, la 1ª hoy y cada una 30 días después, ids <grupo>-c1..cN
+  // Cuotas: una línea por cuota, la 1ª en la fecha elegida y cada una el mismo día del mes siguiente, ids <grupo>-c1..cN
   let movs = [mov];
   if (gasto && f.fijo_o_variable === 'Cuotas' && !eraEdicion) {
     const n = f.cuotas;
@@ -461,7 +463,7 @@ async function guardar() {
     const base = mov.detalle || mov.categoria_app;
     movs = partes.map((imp, i) => Object.assign({}, mov, {
       id: mov.id + '-c' + (i + 1),
-      fecha: sumarDias(f.fecha, 30 * i),
+      fecha: sumarMeses(f.fecha, i),
       importe_eur: imp,
       detalle: `${base} (cuota ${i + 1}/${n})`,
     }));
@@ -636,7 +638,8 @@ async function renderMovs() {
     partes.push('por ' + m.cargado_por);
     const st = m._sync === 'error' ? `<span class="st err">⚠️ ${esc(m._error || 'error')}</span>`
       : m._sync ? '<span class="st pend">⏳ pendiente</span>' : '<span class="st">✓</span>';
-    return `<li data-i="${i}">
+    const dueno = !ing && m.personal_o_compartido === 'Compartido' ? 'comp' : m.pagado_por === 'Cami' ? 'cami' : 'fran';
+    return `<li data-i="${i}" class="de-${dueno}">
       <span class="ico">${esc(iconoDe(m))}</span>
       <div class="main"><div class="l1">${esc(titulo)}</div><div class="l2">${esc(partes.filter(Boolean).join(' · '))}</div></div>
       <div><div class="monto${ing ? ' ing' : ''}">${ing ? '+' : ''}${fmtEUR(m.importe_eur)}</div>${st}</div>

@@ -152,7 +152,7 @@ El `setup` ya instaló un **activador diario** sobre las 7:00 que ejecuta `gener
 - **La forma de pago** y **Personal/Compartido** se recuerdan por persona.
 - **Fijo/Variable** se propone según la categoría.
 - **Cuotas:** elige **Cuotas** junto a Variable/Fijo, pon el **precio total** y ajusta el contador (− / ＋).
-  - **Qué se genera:** una línea por cuota. La 1ª con la fecha del gasto y cada una de las siguientes 30 días después.
+  - **Qué se genera:** una línea por cuota. La 1ª con la fecha del gasto y cada una de las siguientes el mismo día del mes siguiente (si ese mes no tiene ese día, el último del mes: 31/01 → 28/02).
   - **Ejemplo:** una mesa de 300 € en 3 cuotas da 3 líneas de 100 €. Si no divide exacto, los céntimos de más van a la 1ª.
   - **Cómo se ven en el sheet:** el detalle queda como "Mesa (cuota 2/3)" y `fijo_o_variable` como `Cuotas`. Cada cuota cae en el mes de su fecha en las tabs Detalle.
   - **Borrar:** al borrar una cuota, la app pregunta si borrar también las demás.
@@ -161,7 +161,7 @@ El `setup` ya instaló un **activador diario** sobre las 7:00 que ejecuta `gener
 - **El detalle** sugiere los últimos que usaste en esa categoría.
 - **Un gasto personal** va a `Detalle Camila` o a `Gastos Fran` según quién eres en ese móvil.
 
-**Cargar un ingreso:** pestaña **Ingreso** → importe → tipo (Sueldo / Paro / Extra-freelance / Reembolso-devolución) → quién lo recibe → cuenta → Guardar. Los ingresos **solo** van a `Movimientos` (ver sección 11).
+**Cargar un ingreso:** pestaña **Ingreso** → importe → tipo (Sueldo / Paro / Extra-freelance / Reembolso-devolución / Intereses) → quién lo recibe → cuenta → Guardar. Los ingresos **solo** van a `Movimientos` (ver sección 11).
 
 **Sin conexión:** guarda igual. Arriba aparece **⏳ N pendientes**. Se envían solos al recuperar internet o al abrir la app; también puedes tocar el aviso. Si algo falla, sale **⚠️** y el motivo en *Movimientos*.
 
@@ -237,7 +237,7 @@ La fórmula de cada celda (ejemplo: FRAN, noviembre 2026, `AJ5`) suma los ingres
 =SUMIFS(Movimientos!$F:$F;Movimientos!$D:$D;"Ingreso";Movimientos!$S:$S;"activo";Movimientos!$M:$M;$A5;Movimientos!$E:$E;">="&DATE(2026;11;1);Movimientos!$E:$E;"<"&DATE(2026;12;1))
 ```
 
-Cuenta **todos** los tipos de ingreso: sueldo, paro, extra y reembolso. Para contar solo sueldos, añade `;Movimientos!$Q:$Q;"Sueldo"` antes del último paréntesis.
+Cuenta **todos** los tipos de ingreso: sueldo, paro, extra, reembolso e intereses. Para contar solo sueldos, añade `;Movimientos!$Q:$Q;"Sueldo"` antes del último paréntesis.
 
 **Importante, para que el reparto sea correcto:** cargad en la app **los dos sueldos de cada mes** como *Ingreso*.
 - Mientras falte uno, la matriz mostrará por ejemplo 100 % / 0 %.

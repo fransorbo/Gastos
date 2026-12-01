@@ -41,7 +41,7 @@ class H(SimpleHTTPRequestHandler):
                 'formasPagoPorPersona': {'Fran': ['Santander', 'Revolut', 'Cash', 'Sabadell', 'Monedas'], 'Cami': ['Santander', 'Sabadell', 'Cash', 'Revolut']},
                 'reparto': {'Alquiler': {'fran': 1, 'cami': 0}, 'Servicios de Casa': {'fran': 1, 'cami': 0}},
                 'pctIngresos': {'2026-10': {'fran': 0.6, 'cami': 0.4}},
-                'tiposIngreso': ['Sueldo', 'Paro', 'Extra-freelance', 'Reembolso-devolución']}})
+                'tiposIngreso': ['Sueldo', 'Paro', 'Extra-freelance', 'Reembolso-devolución', 'Intereses']}})
         if a == 'sync':
             out = []
             for it in body['items']:
