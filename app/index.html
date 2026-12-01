@@ -117,7 +117,7 @@
       <p id="movsVacio" class="vacio" hidden>No hay movimientos todavía.</p>
     </section>
 
-    <!-- ======================= RESUMEN ======================= -->
+    <!-- ======================= MES ======================= -->
     <section id="v-resumen" class="vista">
       <div class="mesnav">
         <button id="mesPrev" aria-label="Mes anterior">‹</button>
@@ -127,10 +127,14 @@
       <div id="resumen"></div>
     </section>
 
-    <!-- ======================= FIJOS ======================= -->
-    <section id="v-fijos" class="vista">
-      <p class="ayuda">Los fijos activos se cargan solos el día indicado de cada mes (como "Auto"). Los importes y el resto de datos se editan en la tab <b>Fijos</b> del sheet.</p>
-      <ul id="listaFijos" class="lista"></ul>
+    <!-- ======================= AÑO ======================= -->
+    <section id="v-anio" class="vista">
+      <div class="mesnav">
+        <button id="anioPrev" aria-label="Año anterior">‹</button>
+        <strong id="anioLabel"></strong>
+        <button id="anioNext" aria-label="Año siguiente">›</button>
+      </div>
+      <div id="anio"></div>
     </section>
 
     <!-- ======================= AJUSTES ======================= -->
@@ -160,6 +164,9 @@
         <button id="forzarSync" class="btn">Forzar sincronización</button>
         <button id="recargarCfg" class="btn sec">Recargar configuración (categorías, %)</button>
       </div>
+      <h3 class="sub-titulo">🔁 Gastos fijos</h3>
+      <p class="ayuda">Los fijos activos se cargan solos el día indicado de cada mes (como "Auto"). Los importes y el resto de datos se editan en la tab <b>Fijos</b> del sheet.</p>
+      <ul id="listaFijos" class="lista"></ul>
       <p class="mini centro" id="version"></p>
     </section>
   </main>
@@ -167,8 +174,8 @@
   <nav class="tabs">
     <button data-vista="cargar" class="on"><span>➕</span>Cargar</button>
     <button data-vista="movs"><span>🧾</span>Movimientos</button>
-    <button data-vista="resumen"><span>📊</span>Resumen</button>
-    <button data-vista="fijos"><span>🔁</span>Fijos</button>
+    <button data-vista="resumen"><span>📊</span>Mes</button>
+    <button data-vista="anio"><span>📅</span>Año</button>
     <button data-vista="ajustes"><span>⚙️</span>Ajustes</button>
   </nav>
 

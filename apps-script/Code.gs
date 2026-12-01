@@ -6,7 +6,9 @@
  *   bootstrap  → configuración (categorías, formas de pago, reparto, % ingresos)
  *   sync       → { items: [movimiento, ...] } crea/edita/borra (idempotente por id)
  *   list       → últimos movimientos
- *   resumen    → { mes: 'AAAA-MM', usuario: 'Fran'|'Cami' }
+ *   resumen    → { mes: 'AAAA-MM', usuario: 'Fran'|'Cami' } (incluye el mes anterior para comparar)
+ *   resumenAnio→ { anio: 2026, usuario } año vs mismos meses del año anterior y presupuesto anual
+ *   nuevoViaje → { nombre: 'PAR 27' } agrega un viaje (subcategoría de Viajes) en Config
  *   fijos      → lista de la tab Fijos
  *   fijoToggle → { fila, activo }
  */
@@ -30,6 +32,8 @@ function doPost(e) {
       case 'sync': return json_({ ok: true, data: sincronizar(req.items || []) });
       case 'list': return json_({ ok: true, data: listarMovimientos_(req.limite || 50) });
       case 'resumen': return json_({ ok: true, data: resumenMes_(req.mes, req.usuario) });
+      case 'resumenAnio': return json_({ ok: true, data: resumenAnio_(req.anio, req.usuario) });
+      case 'nuevoViaje': return json_({ ok: true, data: nuevoViaje_(req.nombre) });
       case 'fijos': return json_({ ok: true, data: listarFijos_() });
       case 'fijoToggle': return json_({ ok: true, data: toggleFijo_(req.fila, req.activo) });
       default: return json_({ ok: false, error: 'Acción desconocida: ' + req.action });
@@ -155,6 +159,38 @@ function categoriaPorNombre_(nombre) {
   return elegibles.find(c => c.categoria_app === n)
     || (ALIAS_CATEGORIAS[n] ? elegibles.find(c => c.categoria_app === ALIAS_CATEGORIAS[n]) : null)
     || null;
+}
+
+/** Viajes cargados en Config (subcategorías de Viajes), del más largo al más corto para buscar prefijos. */
+function viajes_() {
+  return leerConfig_().categorias.filter(c => c.mostrar === 'viaje').map(c => c.categoria_app)
+    .sort((a, b) => b.length - a.length);
+}
+
+/** Agrega un viaje nuevo al final de las categorías de Config (columnas A–H). Devuelve la config nueva. */
+function nuevoViaje_(nombre) {
+  nombre = String(nombre || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 20);
+  if (!nombre) throw new Error('Pon un nombre para el viaje');
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error('Ocupado, prueba de nuevo');
+  try {
+    delete _cache.config;
+    const cats = leerConfig_().categorias;
+    if (cats.some(c => c.mostrar !== 'grupo' && norm_(c.categoria_app) === norm_(nombre))) {
+      throw new Error('Ya existe "' + nombre + '"');
+    }
+    const sh = hoja_(TAB.CONFIG);
+    const colA = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).getValues();
+    let fila = colA.length + 1;
+    for (let r = 1; r < colA.length; r++) if (String(colA[r][0]).trim() === '') { fila = r + 1; break; }
+    const orden = cats.reduce((m, c) => Math.max(m, c.orden), 0) + 1;
+    sh.getRange(fila, 1, 1, 8).setValues([[nombre, 'Viajes_Eventos_Otros', 'Viajes', 'Variable', orden, '✈️', 'viaje', 'Viajes']]);
+    SpreadsheetApp.flush();
+    delete _cache.config;
+  } finally {
+    lock.releaseLock();
+  }
+  return bootstrap_();
 }
 
 /* ============================ % de ingresos por mes ============================ */

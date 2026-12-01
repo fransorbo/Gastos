@@ -157,7 +157,8 @@ El `setup` ya instaló un **activador diario** sobre las 7:00 que ejecuta `gener
   - **Cómo se ven en el sheet:** el detalle queda como "Mesa (cuota 2/3)" y `fijo_o_variable` como `Cuotas`. Cada cuota cae en el mes de su fecha en las tabs Detalle.
   - **Borrar:** al borrar una cuota, la app pregunta si borrar también las demás.
 - **En un gasto compartido** eliges quién pagó. El reparto se rellena solo; tócalo (`F 60% · C 40%`) para cambiarlo en ese gasto.
-- **Categoría en dos pasos:** primero tocas una de las 7 categorías (Vivienda, Alimentación, Transporte, Cuidado personal, Educación, Ocio, Viajes y otros) y después su **subcategoría**, que es la que se guarda. Si la categoría tiene una sola subcategoría (Educación), se elige sola.
+- **Categoría en dos pasos:** primero tocas una de las 8 categorías (Vivienda, Alimentación, Transporte, Cuidado personal, Educación, Ocio, Viajes, Otros) y después su **subcategoría**, que es la que se guarda. Si la categoría tiene una sola subcategoría (Educación), se elige sola.
+- **Viajes:** cada viaje es una subcategoría (VNZ 26, TFE 26…; el más nuevo primero). **＋ Nuevo viaje** crea uno (necesita conexión) y lo agrega a la tab Config. En las tabs Detalle se guarda con Subcategoría `Viajes` (así el PPTO y las tablas dinámicas no cambian) y el viaje al inicio del Detalle: `TFE 26 · cabify ida [Santander]`. Los gastos de viajes cargados antes quedan como "Sin viaje".
 - **El detalle** sugiere los últimos que usaste en esa categoría.
 - **Un gasto personal** va a `Detalle Camila` o a `Gastos Fran` según quién eres en ese móvil.
 
@@ -169,9 +170,11 @@ El `setup` ya instaló un **activador diario** sobre las 7:00 que ejecuta `gener
 - **Editar** actualiza `Movimientos` y la fila copiada. Si cambias de Personal a Compartido, la mueve de tab.
 - **Borrar** marca `estado = borrado` en `Movimientos` y **elimina** la fila de la tab destino.
 
-**Resumen:** gastado en el mes por categoría vs `PPTO`. **Toca una fila** para ver sus movimientos del mes: los cargados con la app muestran fecha y quién los cargó, y se pueden editar o borrar tocándolos; los cargados a mano en el sheet aparecen como "a mano". Muestra lo compartido y tu personal por separado, más los totales del mes. Se cambia de mes con ‹ y ›. Lee las tabs Detalle, así que incluye también lo que cargues a mano en el sheet.
+**Mes:** gastado en el mes por categoría vs `PPTO`. **Toca una fila** para ver la comparación con el mes anterior (importe y diferencia), el desglose por viaje si es Viajes, y sus movimientos del mes: los cargados con la app muestran fecha y quién los cargó, y se pueden editar o borrar tocándolos; los cargados a mano en el sheet aparecen como "a mano". Muestra lo compartido y tu personal por separado, más los totales del mes. Se cambia de mes con ‹ y ›. Lee las tabs Detalle, así que incluye también lo que cargues a mano en el sheet.
 
-**Fijos:** activa o desactiva los gastos fijos. Para cambiar importes, días u otros datos, edita la tab **Fijos** del sheet. **Antes de activar**, revisa los importes y quién paga. Los 5 de ejemplo están como *Compartido, pagó Fran*.
+**Año:** gastado en el año por categoría vs el presupuesto anual (mensual × 12) y vs los **mismos meses** del año anterior (en el año en curso, hasta el mes actual; en un año pasado, el año completo). Toca una fila para ver la tabla mes a mes de los dos años y, en Viajes, cuánto se fue en cada viaje. Con ‹ y › cambias de año (ej. 2025 vs 2024).
+
+**Fijos (en Ajustes, abajo del todo):** activa o desactiva los gastos fijos. Para cambiar importes, días u otros datos, edita la tab **Fijos** del sheet. **Antes de activar**, revisa los importes y quién paga. Los 5 de ejemplo están como *Compartido, pagó Fran*.
 - **Cuándo se crean:** a partir del `dia_del_mes`, una vez por mes y por fijo, con `cargado_por = Auto` e id `fijo-<fila>-<AAAA-MM>`.
 - **Si borras uno desde la app:** ese mes no se vuelve a crear.
 - **Fijos nuevos:** añádelos **al final** de la tab Fijos. No insertes filas en medio, porque el id usa el número de fila.
@@ -182,7 +185,7 @@ El `setup` ya instaló un **activador diario** sobre las 7:00 que ejecuta `gener
 
 | Columnas | Para qué |
 |---|---|
-| **A–H** `categoria_app …` | Categorías en dos niveles. Filas con `mostrar = grupo`: los 7 botones grandes (`categoria_app` es el nombre corto que se ve y `categoria_excel` el nombre completo). Filas con `mostrar = sub`: las subcategorías; `padre` es el nombre corto de su grupo y `categoria_app` es lo que se guarda. `oculta`: existe pero no se muestra. `orden` define la posición. |
+| **A–H** `categoria_app …` | Categorías en dos niveles. Filas con `mostrar = grupo`: los 8 botones grandes (`categoria_app` es el nombre corto que se ve y `categoria_excel` el nombre completo). Filas con `mostrar = sub`: las subcategorías; `padre` es el nombre corto de su grupo y `categoria_app` es lo que se guarda. `viaje`: un viaje bajo el grupo Viajes (se agregan solos con ＋ Nuevo viaje; también puedes escribirlos aquí). `oculta`: existe pero no se muestra. `orden` define la posición. |
 | **J–L** `forma_pago`, `orden_fran`, `orden_cami` | Botones de forma de pago **por perfil**, en ese orden. Si una persona tiene la celda vacía, no ve esa forma de pago (hoy Cami no ve *Monedas*). |
 | **M–O** `reparto_categoria`, `pct_fran`, `pct_cami` | Excepciones al reparto por ingresos. **Borra las filas** cuando Alquiler y Servicios dejen de ser 100 % Fran. |
 | **Q–R** `clave`, `valor` | `tipos_ingreso` (separados por comas) y `reparto_defecto_fran`, que se usa solo si `Ingresos` no tiene ningún dato. |

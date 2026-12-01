@@ -73,8 +73,10 @@ print('== doPost');
 const post = body => JSON.parse(doPost({ postData: { contents: JSON.stringify(body) } }).s);
 check(post({ token: 'malo', action: 'bootstrap' }).ok === false, 'token incorrecto rechazado');
 const boot = post({ token, action: 'bootstrap' });
-check(boot.ok && boot.data.categorias.length === 31, 'bootstrap devuelve 7 grupos + 24 subcategorías');
-check(boot.data.categorias.filter(c => c.mostrar === 'grupo').map(c => c.categoria_app).join(',') === 'Vivienda,Alimentación,Transporte,Cuidado personal,Educación,Ocio,Viajes y otros', 'los 7 grupos en orden');
+check(boot.ok && boot.data.categorias.length === 40, 'bootstrap devuelve 8 grupos + 24 subcategorías + 8 viajes');
+check(boot.data.categorias.filter(c => c.mostrar === 'grupo').map(c => c.categoria_app).join(',') === 'Vivienda,Alimentación,Transporte,Cuidado personal,Educación,Ocio,Viajes,Otros', 'los 8 grupos en orden');
+check(boot.data.categorias.filter(c => c.padre === 'Otros').map(c => c.categoria_app).join(',') === 'Regalos,Eventos especiales,Otros,Imprevistos', 'Otros tiene Regalos, Eventos, Otros e Imprevistos');
+check(boot.data.categorias.filter(c => c.mostrar === 'viaje').length === 8, '8 viajes de 2026 bajo Viajes');
 check(JSON.stringify(boot.data.formasPagoPorPersona.Fran) === '["Santander","Revolut","Cash","Sabadell","Monedas"]', 'formas de pago de Fran en su orden');
 check(JSON.stringify(boot.data.formasPagoPorPersona.Cami) === '["Santander","Sabadell","Cash","Revolut"]', 'formas de pago de Cami en su orden, sin Monedas');
 // Formato viejo de Config (una sola columna "orden"): ambos ven la misma lista
@@ -151,4 +153,37 @@ check(tg.data[0].activo === true, 'activar fijo');
 generarFijos_(new Date(Y, M - 1, 28));
 generarFijos_(new Date(Y, M - 1, 28));
 check(mov.getRange(2, 1, mov.getLastRow() - 1, 1).getValues().filter(x => x[0] === 'fijo-2-' + key).length === 1, 'fijo de alquiler creado una sola vez');
+
+print('== Viajes, Mes vs anterior y Año');
+const vj = post({ token, action: 'sync', items: [{ id: 'vj1', cargado_por: 'Fran', tipo: 'Gasto', fecha: key + '-07', importe_eur: 26.64, categoria_app: 'TFE 26', detalle: 'cabify ida', forma_pago: 'Santander', personal_o_compartido: 'Compartido', pagado_por: 'Fran' },
+  { id: 'vj2', cargado_por: 'Fran', tipo: 'Gasto', fecha: key + '-08', importe_eur: 10, categoria_app: 'Viajes', detalle: 'algo viejo', personal_o_compartido: 'Compartido', pagado_por: 'Fran' }] });
+check(vj.data.every(x => x.ok && x.destino.indexOf('Detalle Ambos!') === 0), 'gastos de viaje van a Detalle Ambos');
+{
+  const amb2 = ss.getSheetByName('Detalle Ambos');
+  const f = amb2.getRange(1, 1, amb2.getLastRow(), 3).getValues().find(r => /cabify ida/.test(r[2]));
+  check(f[1] === 'Viajes' && f[2] === 'TFE 26 · cabify ida [Santander]', 'viaje: Subcategoría "Viajes" y Detalle "TFE 26 · cabify ida [Santander]"');
+}
+_cache.det = null; _cache.movs = null;
+const rm = post({ token, action: 'resumen', mes: key, usuario: 'Fran' });
+const supM = rm.data.compartido.find(x => x.nombre === 'Supermercado');
+check(supM.anterior === 20, 'Mes: Supermercado trae lo del mes anterior (20 €)');
+const viaM = rm.data.compartido.find(x => x.nombre === 'Viajes');
+print('  viajes: ' + JSON.stringify(viaM.viajes));
+check(viaM && viaM.gastado === 36.64 && viaM.viajes[0].nombre === 'TFE 26' && viaM.viajes[0].gastado === 26.64 && viaM.viajes[1].nombre === 'Sin viaje', 'Mes: Viajes desglosado por viaje');
+check(rm.data.totales.compartidoAnterior >= 20, 'Mes: total del mes anterior');
+const ra = post({ token, action: 'resumenAnio', anio: Y, usuario: 'Fran' });
+check(ra.ok && ra.data.hasta === M, 'Año: compara hasta el mes actual');
+const supA = ra.data.compartido.find(x => x.nombre === 'Supermercado');
+print('  año supermercado: ' + JSON.stringify([supA.gastado, supA.anterior, supA.ppto]));
+check(supA.ppto === 3600 && supA.pptoMensual === 300, 'Año: presupuesto anual = mensual × 12');
+check(Math.round(supA.meses.reduce((a, b) => a + b, 0) * 100) / 100 === supA.gastado, 'Año: los meses suman el total');
+check(ra.data.compartido.find(x => x.nombre === 'Viajes').viajes.some(v => v.nombre === 'TFE 26'), 'Año: Viajes por viaje');
+const ra0 = post({ token, action: 'resumenAnio', anio: Y - 1, usuario: 'Fran' });
+check(ra0.ok && ra0.data.hasta === 12, 'Año pasado: año completo');
+const nv = post({ token, action: 'nuevoViaje', nombre: ' par 27 ' });
+check(nv.ok && nv.data.categorias.some(c => c.categoria_app === 'PAR 27' && c.mostrar === 'viaje' && c.padre === 'Viajes'), 'nuevoViaje agrega "PAR 27" en Config');
+check(post({ token, action: 'nuevoViaje', nombre: 'PAR 27' }).ok === false, 'nuevoViaje rechaza duplicados');
+check(post({ token, action: 'sync', items: [{ id: 'vj3', cargado_por: 'Cami', tipo: 'Gasto', fecha: key + '-09', importe_eur: 5, categoria_app: 'PAR 27', personal_o_compartido: 'Personal', pagado_por: 'Cami' }] }).data[0].ok, 'se puede cargar en el viaje nuevo');
+post({ token, action: 'sync', items: ['vj1', 'vj2', 'vj3'].map(id => ({ id, estado: 'borrado', editado_en: '2099-01-01T00:00:00Z' })) });
+
 print('\nTODO OK');

@@ -95,7 +95,7 @@ function crearConfig_(log) {
   sh.getRange(2, 14, 50, 2).setNumberFormat('0%');
   sh.setFrozenRows(1);
   sh.getRange(1, 1).setNote(
-    'mostrar: chip (botón principal) · sub (opción pequeña bajo su "padre") · oculta (solo para Fijos).\n' +
+    'mostrar: grupo (botón principal) · sub (opción bajo su "padre") · viaje (un viaje, bajo Viajes) · oculta (no se ofrece).\n' +
     'reparto_categoria: excepciones al reparto por ingresos. Vacía la tabla para usar siempre el % de ingresos.');
   log.push('Creada: ' + TAB.CONFIG);
 }

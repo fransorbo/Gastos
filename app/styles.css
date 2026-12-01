@@ -278,3 +278,24 @@ main { padding: 0 12px; }
 @media (max-width: 380px) {
   .cat .txt { font-size: 9.5px; letter-spacing: -.01em; }
 }
+
+/* Mes / Año: comparación, viajes y desglose */
+.desp { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 6px; }
+.desp .det { border-top: 0; margin-top: 4px; }
+.cmp { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); padding: 2px 0 6px; }
+.cmp b { color: var(--text); font-variant-numeric: tabular-nums; }
+.dif { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
+.dif.sube { color: var(--danger); }
+.dif.baja { color: var(--ok); }
+.vsprev { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.viajes { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 6px; }
+.viajes .vj { font-size: 13px; background: var(--chip); border-radius: 99px; padding: 3px 9px; }
+.viajes .vj.sin { opacity: .7; }
+.tmes { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tmes th, .tmes td { padding: 4px 2px; text-align: right; border-bottom: 1px solid var(--line); }
+.tmes th:first-child, .tmes td:first-child { text-align: left; color: var(--muted); }
+.tmes th { color: var(--muted); font-weight: 600; }
+.tmes tr:last-child td { border-bottom: 0; }
+.sub-titulo { font-size: 15px; margin: 20px 2px 4px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.chip.nuevo { border: 1px dashed var(--accent); color: var(--accent); background: transparent; }
+.mesnav button:disabled { opacity: .3; }

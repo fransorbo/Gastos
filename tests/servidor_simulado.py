@@ -13,16 +13,22 @@ STATE = {'movs': {}, 'offline': False, 'fijos': [
     {'fila': 3, 'activo': False, 'descripcion': 'Gym', 'importe': 60, 'categoria_app': 'Gym', 'personal_o_compartido': 'Compartido', 'pagado_por': 'Fran', 'forma_pago': 'Santander', 'dia_del_mes': 1},
 ]}
 
-CATS = [
-    ('Supermercado', 'Alimentación', 'Supermercado', 'Variable', '🛒', 'chip', ''), ('Comida', 'Alimentación', 'Delivery', 'Variable', '🍔', 'chip', ''),
-    ('Salidas', 'Ocio_y_Entretenimiento', 'Food & Drinks', 'Variable', '🍻', 'chip', ''), ('Transporte', 'Transporte', 'Transporte público', 'Variable', '🚇', 'chip', ''),
-    ('Uber/taxi', 'Transporte', 'Uber,etc', 'Variable', '🚕', 'sub', 'Transporte'), ('Ropa', 'Cuidado_Personal_y_Bienestar', 'Ropa y calzado', 'Variable', '👕', 'chip', ''),
-    ('Hogar', 'Vivienda_y_Servicios', 'Hogar compras y mantenimiento', 'Variable', '🛋️', 'chip', ''), ('Salud', 'Cuidado_Personal_y_Bienestar', 'Salud', 'Variable', '💊', 'chip', ''),
-    ('Gym', 'Cuidado_Personal_y_Bienestar', 'Deporte', 'Fijo', '🏋️', 'chip', ''), ('Viaje', 'Viajes_Eventos_Otros', 'Viajes', 'Variable', '✈️', 'chip', ''),
-    ('Alquiler', 'Vivienda_y_Servicios', 'Alquiler', 'Fijo', '🏠', 'chip', ''), ('Servicios de Casa', 'Vivienda_y_Servicios', 'Servicios', 'Fijo', '💡', 'chip', ''),
-    ('Subscripciones', 'Vivienda_y_Servicios', 'Suscripciones', 'Fijo', '📺', 'chip', ''), ('Celular', 'Vivienda_y_Servicios', 'Internet y Movil', 'Fijo', '📱', 'chip', ''),
-    ('Random', 'Viajes_Eventos_Otros', 'Otros', 'Variable', '🎲', 'chip', ''), ('IKEA cuotas', 'Vivienda_y_Servicios', 'Muebles IKEA cuotas', 'Fijo', '🪑', 'oculta', ''),
-]
+G = [('Vivienda', 'Vivienda_y_Servicios', '🏠'), ('Alimentación', 'Alimentación', '🛒'), ('Transporte', 'Transporte', '🚇'),
+     ('Cuidado personal', 'Cuidado_Personal_y_Bienestar', '🧴'), ('Educación', 'Educación', '📚'), ('Ocio', 'Ocio_y_Entretenimiento', '🍻'),
+     ('Viajes', 'Viajes_Eventos_Otros', '✈️'), ('Otros', 'Viajes_Eventos_Otros', '🎲')]
+SUBS = [('Alquiler', 'Vivienda', '🏠', 'Fijo'), ('Servicios', 'Vivienda', '💡', 'Variable'), ('Hogar compras y mantenimiento', 'Vivienda', '🛋️', 'Variable'),
+        ('Supermercado', 'Alimentación', '🛒', 'Variable'), ('Delivery', 'Alimentación', '🛵', 'Variable'), ('Uber,etc', 'Transporte', '🚕', 'Variable'),
+        ('Ropa y calzado', 'Cuidado personal', '👕', 'Variable'), ('Educación', 'Educación', '📚', 'Variable'), ('Food & Drinks', 'Ocio', '🍻', 'Variable'),
+        ('Regalos', 'Otros', '🎁', 'Variable'), ('Eventos especiales', 'Otros', '🎉', 'Variable'), ('Otros', 'Otros', '🎲', 'Variable'), ('Imprevistos', 'Otros', '⚠️', 'Variable')]
+STATE['viajes'] = ['VNZ 26', 'BLX 26', 'ARG 26', 'LNZ 26', 'FRA 26', 'TFE 26', 'EGP 26', 'ROM 26']
+def cats():
+    gx = {g[0]: g[1] for g in G}
+    out = [dict(categoria_app=n, categoria_excel=c, subcategoria_excel='', fijo_o_variable='', icono=i, mostrar='grupo', padre='') for n, c, i in G]
+    out += [dict(categoria_app=n, categoria_excel=gx[p], subcategoria_excel=n, fijo_o_variable=fv, icono=i, mostrar='sub', padre=p) for n, p, i, fv in SUBS]
+    out.append(dict(categoria_app='Viajes', categoria_excel='Viajes_Eventos_Otros', subcategoria_excel='Viajes', fijo_o_variable='Variable', icono='✈️', mostrar='oculta', padre='Viajes'))
+    out += [dict(categoria_app=v, categoria_excel='Viajes_Eventos_Otros', subcategoria_excel='Viajes', fijo_o_variable='Variable', icono='✈️', mostrar='viaje', padre='Viajes') for v in STATE['viajes']]
+    for i, c in enumerate(out): c['orden'] = i + 1
+    return out
 
 class H(SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -34,9 +40,13 @@ class H(SimpleHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])) or b'{}')
         if body.get('token') != TOKEN: return self._send({'ok': False, 'error': 'Token incorrecto'})
         a = body.get('action')
+        if a == 'nuevoViaje':
+            n = ' '.join(str(body.get('nombre', '')).split()).upper()[:20]
+            if not n or n in STATE['viajes']: return self._send({'ok': False, 'error': 'Ya existe "%s"' % n})
+            STATE['viajes'].append(n); a = 'bootstrap'
         if a == 'bootstrap':
             return self._send({'ok': True, 'data': {
-                'categorias': [dict(categoria_app=c[0], categoria_excel=c[1], subcategoria_excel=c[2], fijo_o_variable=c[3], icono=c[4], mostrar=c[5], padre=c[6], orden=i) for i, c in enumerate(CATS)],
+                'categorias': cats(),
                 'formasPago': ['Santander', 'Revolut', 'Cash', 'Sabadell', 'Monedas'],
                 'formasPagoPorPersona': {'Fran': ['Santander', 'Revolut', 'Cash', 'Sabadell', 'Monedas'], 'Cami': ['Santander', 'Sabadell', 'Cash', 'Revolut']},
                 'reparto': {'Alquiler': {'fran': 1, 'cami': 0}, 'Servicios de Casa': {'fran': 1, 'cami': 0}},
@@ -64,14 +74,29 @@ class H(SimpleHTTPRequestHandler):
         if a == 'resumen':
             return self._send({'ok': True, 'data': {'mes': body['mes'], 'usuario': body['usuario'],
                 'compartido': [
-                    {'nombre': 'Alquiler', 'icono': '🏠', 'categoria_excel': 'Vivienda_y_Servicios', 'subcategoria_excel': 'Alquiler', 'gastado': 1055, 'ppto': 1055, 'movimientos': [{'id': '', 'detalle': 'alquiler', 'importe': 1055, 'fecha': '', 'cargado_por': ''}]},
-                    {'nombre': 'Supermercado', 'icono': '🛒', 'categoria_excel': 'Alimentación', 'subcategoria_excel': 'Supermercado', 'gastado': 280, 'ppto': 300, 'movimientos': [
+                    {'nombre': 'Alquiler', 'icono': '🏠', 'categoria_excel': 'Vivienda_y_Servicios', 'subcategoria_excel': 'Alquiler', 'gastado': 1055, 'anterior': 1055, 'ppto': 1055, 'movimientos': [{'id': '', 'detalle': 'alquiler', 'importe': 1055, 'fecha': '', 'cargado_por': ''}]},
+                    {'nombre': 'Supermercado', 'icono': '🛒', 'categoria_excel': 'Alimentación', 'subcategoria_excel': 'Supermercado', 'gastado': 280, 'anterior': 310.4, 'ppto': 300, 'movimientos': [
                         {'id': m['id'], 'detalle': (m.get('detalle') or 'Supermercado') + ' [' + m.get('forma_pago', '') + ']', 'importe': m['importe_eur'], 'fecha': m['fecha'], 'cargado_por': m['cargado_por']} for m in STATE['movs'].values() if m.get('estado') != 'borrado' and m.get('categoria_app') == 'Supermercado'
                     ] + [{'id': '', 'detalle': 'EFECTIVO SUPERMERCADOS APROX', 'importe': 200, 'fecha': '', 'cargado_por': ''}]},
-                    {'nombre': 'Food & Drinks', 'icono': '🍻', 'categoria_excel': 'Ocio_y_Entretenimiento', 'subcategoria_excel': 'Food & Drinks', 'gastado': 95, 'ppto': 70, 'movimientos': [{'id': '', 'detalle': 'cena', 'importe': 95, 'fecha': '', 'cargado_por': ''}]},
-                    {'nombre': 'Viajes', 'icono': '✈️', 'categoria_excel': 'Viajes_Eventos_Otros', 'subcategoria_excel': 'Viajes', 'gastado': 0, 'ppto': 250, 'movimientos': []}],
-                'personal': [{'nombre': 'Ropa', 'icono': '👕', 'gastado': 45, 'ppto': 100}],
-                'totales': {'compartido': 1430, 'compartidoPpto': 1675, 'personal': 45, 'personalPpto': 100, 'ingresos': 4844, 'ingresosUsuario': 2900}}})
+                    {'nombre': 'Food & Drinks', 'icono': '🍻', 'categoria_excel': 'Ocio_y_Entretenimiento', 'subcategoria_excel': 'Food & Drinks', 'gastado': 95, 'anterior': 40, 'ppto': 70, 'movimientos': [{'id': '', 'detalle': 'cena', 'importe': 95, 'fecha': '', 'cargado_por': ''}]},
+                    {'nombre': 'Viajes', 'icono': '✈️', 'categoria_excel': 'Viajes_Eventos_Otros', 'subcategoria_excel': 'Viajes', 'gastado': 147.6, 'anterior': 63.15, 'ppto': 250, 'viajes': [{'nombre': 'TFE 26', 'gastado': 89.79}, {'nombre': 'Sin viaje', 'gastado': 57.81}], 'movimientos': [{'id': '', 'detalle': 'TFE 26 · cabify ida [Santander]', 'importe': 26.64, 'fecha': '', 'cargado_por': ''}]},
+                    {'nombre': 'Delivery', 'icono': '🛵', 'categoria_excel': 'Alimentación', 'subcategoria_excel': 'Delivery', 'gastado': 0, 'anterior': 60, 'ppto': 40, 'movimientos': []}],
+                'mesAnterior': '2026-11', 'personal': [{'nombre': 'Ropa', 'icono': '👕', 'categoria_excel': 'C', 'subcategoria_excel': 'Ropa', 'gastado': 45, 'anterior': 0, 'ppto': 100, 'movimientos': []}],
+                'totales': {'compartido': 1577.6, 'compartidoPpto': 1675, 'compartidoAnterior': 1528.55, 'personal': 45, 'personalPpto': 100, 'personalAnterior': 0, 'ingresos': 4844, 'ingresosUsuario': 2900}}})
+        if a == 'resumenAnio':
+            y = int(body['anio']); hasta = 12 if y < 2026 else 12
+            def fila(n, ic, sub, g, ant, pm, viajes=None):
+                ms = [round(g / hasta, 2)] * hasta + [0] * (12 - hasta); ma = [round(ant / hasta, 2)] * hasta + [0] * (12 - hasta)
+                r = {'nombre': n, 'icono': ic, 'categoria_excel': 'X', 'subcategoria_excel': sub, 'gastado': g, 'anterior': ant, 'ppto': pm * 12, 'pptoMensual': pm, 'meses': ms, 'mesesAnterior': ma, 'n': 10}
+                if viajes: r['viajes'] = viajes
+                return r
+            comp = [fila('Alquiler', '🏠', 'Alquiler', 12520, 12360, 1055), fila('Supermercado', '🛒', 'Supermercado', 3480.5, 3920, 300),
+                    fila('Viajes', '✈️', 'Viajes', 2210.4, 1300, 250, [{'nombre': 'EGP 26', 'gastado': 726.18}, {'nombre': 'TFE 26', 'gastado': 405.54}, {'nombre': 'Sin viaje', 'gastado': 1078.68}])]
+            pers = [fila('Ropa y calzado', '👕', 'Ropa', 640, 980, 100)]
+            t = lambda arr, k: round(sum(x[k] for x in arr), 2)
+            return self._send({'ok': True, 'data': {'anio': y, 'usuario': body['usuario'], 'hasta': 12, 'compartido': comp, 'personal': pers,
+                'totales': {'compartido': t(comp, 'gastado'), 'compartidoPpto': t(comp, 'ppto'), 'compartidoAnterior': t(comp, 'anterior'),
+                            'personal': t(pers, 'gastado'), 'personalPpto': t(pers, 'ppto'), 'personalAnterior': t(pers, 'anterior')}}})
         if a == 'fijos': return self._send({'ok': True, 'data': STATE['fijos']})
         if a == 'fijoToggle':
             for f in STATE['fijos']:

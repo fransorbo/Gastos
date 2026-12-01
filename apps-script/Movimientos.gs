@@ -160,6 +160,9 @@ function sincronizarDestino_(rec) {
 function escribirFilaDetalle_(sh, fila, rec, idCol, nueva) {
   const fecha = parseFecha_(rec.fecha); // solo para AÑO/MES si no hay fórmulas
   let texto = rec.detalle || rec.categoria_app;
+  // Viajes: el viaje va al inicio del Detalle ("TFE 26 · cabify ida"); la Subcategoría sigue siendo "Viajes"
+  const cat = categoriaPorNombre_(rec.categoria_app);
+  if (cat && cat.mostrar === 'viaje' && rec.detalle) texto = cat.categoria_app + ' · ' + rec.detalle;
   if (rec.forma_pago) texto += ' [' + rec.forma_pago + ']';
 
   if (nueva && fila > 2) {

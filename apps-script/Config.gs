@@ -49,7 +49,8 @@ const CONFIG_CATEGORIAS_INICIALES = [
   ['Cuidado personal', 'Cuidado_Personal_y_Bienestar', '', '', 4, '🧴', 'grupo', ''],
   ['Educación', 'Educación', '', '', 5, '📚', 'grupo', ''],
   ['Ocio', 'Ocio_y_Entretenimiento', '', '', 6, '🍻', 'grupo', ''],
-  ['Viajes y otros', 'Viajes_Eventos_Otros', '', '', 7, '✈️', 'grupo', ''],
+  ['Viajes', 'Viajes_Eventos_Otros', '', '', 7, '✈️', 'grupo', ''],
+  ['Otros', 'Viajes_Eventos_Otros', '', '', 8, '🎲', 'grupo', ''],
 
   ['Alquiler', 'Vivienda_y_Servicios', 'Alquiler', 'Fijo', 11, '🏠', 'sub', 'Vivienda'],
   ['Servicios', 'Vivienda_y_Servicios', 'Servicios', 'Variable', 12, '💡', 'sub', 'Vivienda'],
@@ -76,11 +77,23 @@ const CONFIG_CATEGORIAS_INICIALES = [
   ['Cafe', 'Ocio_y_Entretenimiento', 'Cafe', 'Variable', 62, '☕', 'sub', 'Ocio'],
   ['Entretenimiento', 'Ocio_y_Entretenimiento', 'Entretenimiento', 'Variable', 63, '🎬', 'sub', 'Ocio'],
 
-  ['Regalos', 'Viajes_Eventos_Otros', 'Regalos', 'Variable', 71, '🎁', 'sub', 'Viajes y otros'],
-  ['Eventos especiales', 'Viajes_Eventos_Otros', 'Eventos especiales', 'Variable', 72, '🎉', 'sub', 'Viajes y otros'],
-  ['Viajes', 'Viajes_Eventos_Otros', 'Viajes', 'Variable', 73, '✈️', 'sub', 'Viajes y otros'],
-  ['Otros', 'Viajes_Eventos_Otros', 'Otros', 'Variable', 74, '🎲', 'sub', 'Viajes y otros'],
-  ['Imprevistos', 'Viajes_Eventos_Otros', 'Imprevistos', 'Variable', 75, '⚠️', 'sub', 'Viajes y otros'],
+  ['Regalos', 'Viajes_Eventos_Otros', 'Regalos', 'Variable', 71, '🎁', 'sub', 'Otros'],
+  ['Eventos especiales', 'Viajes_Eventos_Otros', 'Eventos especiales', 'Variable', 72, '🎉', 'sub', 'Otros'],
+  ['Otros', 'Viajes_Eventos_Otros', 'Otros', 'Variable', 74, '🎲', 'sub', 'Otros'],
+  ['Imprevistos', 'Viajes_Eventos_Otros', 'Imprevistos', 'Variable', 75, '⚠️', 'sub', 'Otros'],
+
+  // Viajes: cada viaje es una subcategoría (mostrar = "viaje"). En las tabs Detalle se guardan con
+  // Subcategoría "Viajes" (PPTO y tablas dinámicas intactas) y el viaje al inicio del Detalle: "TFE 26 · …".
+  // "Viajes" (oculta) queda para los movimientos viejos sin viaje.
+  ['Viajes', 'Viajes_Eventos_Otros', 'Viajes', 'Variable', 80, '✈️', 'oculta', 'Viajes'],
+  ['VNZ 26', 'Viajes_Eventos_Otros', 'Viajes', 'Variable', 81, '✈️', 'viaje', 'Viajes'],
+  ['BLX 26', 'Viajes_Eventos_Otros', 'Viajes', 'Variable', 82, '✈️', 'viaje', 'Viajes'],
+  ['ARG 26', 'Viajes_Eventos_Otros', 'Viajes', 'Variable', 83, '✈️', 'viaje', 'Viajes'],
+  ['LNZ 26', 'Viajes_Eventos_Otros', 'Viajes', 'Variable', 84, '✈️', 'viaje', 'Viajes'],
+  ['FRA 26', 'Viajes_Eventos_Otros', 'Viajes', 'Variable', 85, '✈️', 'viaje', 'Viajes'],
+  ['TFE 26', 'Viajes_Eventos_Otros', 'Viajes', 'Variable', 86, '✈️', 'viaje', 'Viajes'],
+  ['EGP 26', 'Viajes_Eventos_Otros', 'Viajes', 'Variable', 87, '✈️', 'viaje', 'Viajes'],
+  ['ROM 26', 'Viajes_Eventos_Otros', 'Viajes', 'Variable', 88, '✈️', 'viaje', 'Viajes'],
 ];
 
 // Nombres de la versión anterior de la app → subcategoría nueva (para móviles sin actualizar y datos viejos).

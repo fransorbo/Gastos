@@ -1,7 +1,7 @@
 /* Gastos F&C — PWA para cargar gastos e ingresos en Google Sheets. */
 'use strict';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 
 /* ============================ Utilidades ============================ */
 
@@ -66,7 +66,8 @@ const CONFIG_POR_DEFECTO = {
     ['Cuidado personal', 'Cuidado_Personal_y_Bienestar', '', '', '🧴', 'grupo', ''],
     ['Educación', 'Educación', '', '', '📚', 'grupo', ''],
     ['Ocio', 'Ocio_y_Entretenimiento', '', '', '🍻', 'grupo', ''],
-    ['Viajes y otros', 'Viajes_Eventos_Otros', '', '', '✈️', 'grupo', ''],
+    ['Viajes', 'Viajes_Eventos_Otros', '', '', '✈️', 'grupo', ''],
+    ['Otros', 'Viajes_Eventos_Otros', '', '', '🎲', 'grupo', ''],
     ['Alquiler', 'Vivienda_y_Servicios', 'Alquiler', 'Fijo', '🏠', 'sub', 'Vivienda'],
     ['Servicios', 'Vivienda_y_Servicios', 'Servicios', 'Variable', '💡', 'sub', 'Vivienda'],
     ['Internet y Movil', 'Vivienda_y_Servicios', 'Internet y Movil', 'Fijo', '📱', 'sub', 'Vivienda'],
@@ -86,11 +87,13 @@ const CONFIG_POR_DEFECTO = {
     ['Food & Drinks', 'Ocio_y_Entretenimiento', 'Food & Drinks', 'Variable', '🍻', 'sub', 'Ocio'],
     ['Cafe', 'Ocio_y_Entretenimiento', 'Cafe', 'Variable', '☕', 'sub', 'Ocio'],
     ['Entretenimiento', 'Ocio_y_Entretenimiento', 'Entretenimiento', 'Variable', '🎬', 'sub', 'Ocio'],
-    ['Regalos', 'Viajes_Eventos_Otros', 'Regalos', 'Variable', '🎁', 'sub', 'Viajes y otros'],
-    ['Eventos especiales', 'Viajes_Eventos_Otros', 'Eventos especiales', 'Variable', '🎉', 'sub', 'Viajes y otros'],
-    ['Viajes', 'Viajes_Eventos_Otros', 'Viajes', 'Variable', '✈️', 'sub', 'Viajes y otros'],
-    ['Otros', 'Viajes_Eventos_Otros', 'Otros', 'Variable', '🎲', 'sub', 'Viajes y otros'],
-    ['Imprevistos', 'Viajes_Eventos_Otros', 'Imprevistos', 'Variable', '⚠️', 'sub', 'Viajes y otros'],
+    ['Regalos', 'Viajes_Eventos_Otros', 'Regalos', 'Variable', '🎁', 'sub', 'Otros'],
+    ['Eventos especiales', 'Viajes_Eventos_Otros', 'Eventos especiales', 'Variable', '🎉', 'sub', 'Otros'],
+    ['Otros', 'Viajes_Eventos_Otros', 'Otros', 'Variable', '🎲', 'sub', 'Otros'],
+    ['Imprevistos', 'Viajes_Eventos_Otros', 'Imprevistos', 'Variable', '⚠️', 'sub', 'Otros'],
+    ['Viajes', 'Viajes_Eventos_Otros', 'Viajes', 'Variable', '✈️', 'oculta', 'Viajes'],
+    ...['VNZ 26', 'BLX 26', 'ARG 26', 'LNZ 26', 'FRA 26', 'TFE 26', 'EGP 26', 'ROM 26']
+      .map(v => [v, 'Viajes_Eventos_Otros', 'Viajes', 'Variable', '✈️', 'viaje', 'Viajes']),
   ].map(([categoria_app, categoria_excel, subcategoria_excel, fijo_o_variable, icono, mostrar, padre], i) =>
     ({ categoria_app, categoria_excel, subcategoria_excel, fijo_o_variable, icono, mostrar, padre, orden: i + 1 })),
   formasPago: ['Santander', 'Revolut', 'Cash', 'Sabadell', 'Monedas'],
@@ -123,7 +126,12 @@ function categorias() {
   return c.some(x => x.mostrar === 'grupo') ? c : CONFIG_POR_DEFECTO.categorias;
 }
 const grupos = () => categorias().filter(c => c.mostrar === 'grupo');
-const subsDe = g => categorias().filter(c => c.mostrar === 'sub' && c.padre === g);
+/** Opciones bajo un grupo: subcategorías y, en Viajes, los viajes (el más nuevo primero). */
+const subsDe = g => {
+  const cs = categorias().filter(c => c.padre === g);
+  return cs.filter(c => c.mostrar === 'sub').concat(cs.filter(c => c.mostrar === 'viaje').reverse());
+};
+const tieneViajes = g => categorias().some(c => c.mostrar === 'viaje' && c.padre === g) || g === 'Viajes';
 /** Subcategoría (lo que se guarda) por nombre; nunca devuelve un grupo. */
 const catPorNombre = n => {
   const subs = categorias().filter(c => c.mostrar !== 'grupo');
@@ -199,6 +207,25 @@ async function cargarConfig() {
   renderFormEstatico();
   pintarForm();
   return data;
+}
+
+/** Crea un viaje (subcategoría de Viajes) en Config y lo deja elegido. */
+async function nuevoViaje(elegir) {
+  const nombre = (prompt('Nombre del viaje nuevo (ej. PAR 27):') || '').trim();
+  if (!nombre) return;
+  if (!navigator.onLine) { toast('Necesitas conexión para crear un viaje', 3000); return; }
+  toast('Creando viaje…');
+  try {
+    const data = await api('nuevoViaje', { nombre });
+    cfg = data;
+    LS.set('config', cfg);
+    const nuevo = categorias().find(c => c.mostrar === 'viaje' && c.categoria_app.toUpperCase() === nombre.replace(/\s+/g, ' ').toUpperCase());
+    if (nuevo) elegir(nuevo.categoria_app);
+    pintarForm();
+    toast('Viaje "' + (nuevo ? nuevo.categoria_app : nombre) + '" creado ✓');
+  } catch (err) {
+    toast('No se pudo crear: ' + err.message, 3500);
+  }
 }
 
 /* ============================ Formulario ============================ */
@@ -281,9 +308,14 @@ function pintarForm() {
 
   marcar($('#cats'), f.grupo);
   const subs = f.grupo ? subsDe(f.grupo) : [];
-  $('#subcats').hidden = !subs.length;
+  // Un movimiento viejo con una subcategoría oculta (ej. "Viajes" sin viaje) la sigue mostrando al editarlo
+  const actual = catPorNombre(f.categoria_app);
+  if (actual && actual.padre === f.grupo && !subs.includes(actual)) subs.unshift(actual);
+  const conViajes = f.grupo && tieneViajes(f.grupo);
+  $('#subcats').hidden = !subs.length && !conViajes;
   $('#subcats').innerHTML = subs.map(s =>
-    `<button type="button" class="chip${s.categoria_app === f.categoria_app ? ' on' : ''}" data-v="${esc(s.categoria_app)}">${esc(s.icono)} ${esc(s.categoria_app)}</button>`).join('');
+    `<button type="button" class="chip${s.categoria_app === f.categoria_app ? ' on' : ''}" data-v="${esc(s.categoria_app)}">${s.mostrar === 'viaje' ? '' : esc(s.icono) + ' '}${esc(s.categoria_app)}</button>`).join('')
+    + (conViajes ? '<button type="button" class="chip nuevo" data-nuevo="viaje">＋ Nuevo viaje</button>' : '');
   $('#subcats').classList.toggle('falta', !!f.grupo && !f.categoria_app);
 
   marcar($('#tiposIngreso'), f.tipo_ingreso);
@@ -327,6 +359,7 @@ function cambiarPerfil(p) {
   pintarForm();
   if (vistaActual === 'movs') renderMovs();
   if (vistaActual === 'resumen') cargarResumen();
+  if (vistaActual === 'anio') cargarAnio();
   toast('Perfil de ' + quien);
 }
 
@@ -385,6 +418,7 @@ function enlazarForm() {
     else { f.categoria_app = ''; recalcularReparto(); }
   });
   seg('#subcats', v => elegirCat(v));
+  $('#subcats').addEventListener('click', e => { if (e.target.closest('[data-nuevo="viaje"]')) nuevoViaje(elegirCat); });
 
   const moverCuotas = d => {
     f.cuotas = Math.min(CUOTAS_MAX, Math.max(CUOTAS_MIN, (f.cuotas || 3) + d));
@@ -535,6 +569,7 @@ async function borrar(movOLista) {
   actualizarBadge();
   await sincronizar();
   if (vistaActual === 'resumen') cargarResumen();
+  if (vistaActual === 'anio') cargarAnio();
 }
 
 /* ============================ Sincronización ============================ */
@@ -601,7 +636,7 @@ async function actualizarBadge() {
 /* ============================ Vistas ============================ */
 
 let vistaActual = 'cargar';
-const TITULOS = { cargar: 'Cargar', movs: 'Movimientos', resumen: 'Resumen', fijos: 'Fijos', ajustes: 'Ajustes' };
+const TITULOS = { cargar: 'Cargar', movs: 'Movimientos', resumen: 'Mes', anio: 'Año', ajustes: 'Ajustes' };
 
 function irA(v) {
   vistaActual = v;
@@ -611,8 +646,8 @@ function irA(v) {
   window.scrollTo(0, 0);
   if (v === 'movs') { renderMovs(); refrescarMovs(); }
   if (v === 'resumen') cargarResumen();
-  if (v === 'fijos') cargarFijos();
-  if (v === 'ajustes') pintarAjustes();
+  if (v === 'anio') cargarAnio();
+  if (v === 'ajustes') { pintarAjustes(); cargarFijos(); }
 }
 
 /* ---------- Movimientos ---------- */
@@ -678,7 +713,61 @@ function abrirMov(m) {
   $('#dlgMov').showModal();
 }
 
-/* ---------- Resumen ---------- */
+/* ---------- Mes y Año (comparten piezas) ---------- */
+
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const nombreMes = ym => {
+  const [y, m] = ym.split('-').map(Number);
+  const t = new Date(y, m - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+
+/** "+12,30 € (+15%)" con clase: más gasto = sube (rojo), menos = baja (verde). */
+function difHTML(act, ant) {
+  const d = Math.round((act - ant) * 100) / 100;
+  if (!d) return '<span class="dif">igual</span>';
+  const pct = ant > 0 ? ` (${d > 0 ? '+' : ''}${Math.round(d / ant * 100)}%)` : '';
+  return `<span class="dif ${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '+' : '−'}${fmtEUR(Math.abs(d))}${pct}</span>`;
+}
+
+function barraPct(gastado, ppto) {
+  const pct = ppto > 0 ? gastado / ppto : (gastado > 0 ? 1.01 : 0);
+  return { cls: pct > 1 ? 'over' : pct > 0.85 ? 'warn' : '', ancho: Math.min(100, Math.round(pct * 100)) };
+}
+
+function viajesHTML(viajes) {
+  if (!viajes || !viajes.length) return '';
+  return '<div class="viajes">' + viajes.map(v =>
+    `<span class="vj${v.nombre === 'Sin viaje' ? ' sin' : ''}">✈️ ${esc(v.nombre)} <b>${fmtEUR(v.gastado)}</b></span>`).join('') + '</div>';
+}
+
+// Filas desplegadas (se mantienen al refrescar o volver a pintar)
+const resumenAbiertas = new Set();
+let resumenMovs = {}; // id de fila del detalle → movimiento
+
+function enlazarDesplegables(sel) {
+  $(sel).addEventListener('click', async e => {
+    const li = e.target.closest('li[data-ref]');
+    if (li) {
+      const m = resumenMovs[li.dataset.ref];
+      if (!m || !m.id) { toast('Cargado a mano en el sheet: edítalo allí'); return; }
+      const cola = await DB.all().catch(() => []);
+      const mov = cola.find(x => x.id === m.id) || recientes.find(x => x.id === m.id);
+      if (mov) abrirMov(mov);
+      else toast('Actualiza la lista en Movimientos para editarlo');
+      return;
+    }
+    const row = e.target.closest('.row.tap');
+    if (!row) return;
+    const det = row.querySelector('.desp');
+    const abrir = det.hidden;
+    det.hidden = !abrir;
+    row.classList.toggle('abierta', abrir);
+    if (abrir) resumenAbiertas.add(row.dataset.clave); else resumenAbiertas.delete(row.dataset.clave);
+  });
+}
+
+/* ---------- Mes ---------- */
 
 let mesResumen = hoyStr().slice(0, 7);
 
@@ -690,9 +779,7 @@ function moverMes(delta) {
 }
 
 async function cargarResumen() {
-  const [y, m] = mesResumen.split('-').map(Number);
-  const etiqueta = new Date(y, m - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
-  $('#mesLabel').textContent = etiqueta.charAt(0).toUpperCase() + etiqueta.slice(1);
+  $('#mesLabel').textContent = nombreMes(mesResumen);
   const clave = 'resumen.' + mesResumen + '.' + quien;
   const cache = LS.get(clave, null);
   if (cache) pintarResumen(cache, true);
@@ -706,41 +793,110 @@ async function cargarResumen() {
   }
 }
 
-// Filas del resumen desplegadas (se mantienen al refrescar o volver a pintar)
-const resumenAbiertas = new Set();
-let resumenMovs = {}; // id de fila del detalle → movimiento
-
 function pintarResumen(d, desdeCache) {
   const t = d.totales;
-  resumenMovs = {};
+  const mesAnt = d.mesAnterior || '';
+  const antCorto = mesAnt ? MESES_CORTOS[Number(mesAnt.slice(5, 7)) - 1] : 'mes anterior';
+  Object.keys(resumenMovs).forEach(k => { if (k.startsWith('m|')) delete resumenMovs[k]; });
   const barras = (filas, seccion) => {
     if (!filas.length) return '<p class="vacio">Sin gastos ni presupuesto este mes.</p>';
     return '<div class="barras">' + filas.map(r => {
-      const pct = r.ppto > 0 ? r.gastado / r.ppto : (r.gastado > 0 ? 1.01 : 0);
-      const cls = pct > 1 ? 'over' : pct > 0.85 ? 'warn' : '';
-      const ancho = Math.min(100, Math.round(pct * 100));
+      const { cls, ancho } = barraPct(r.gastado, r.ppto);
       const movs = r.movimientos || [];
-      const clave = seccion + '|' + r.categoria_excel + '|' + r.subcategoria_excel;
-      const abierta = movs.length && resumenAbiertas.has(clave);
-      const detalle = !movs.length ? '' : `<ul class="det"${abierta ? '' : ' hidden'}>` + movs.map((m, i) => {
+      const ant = r.anterior || 0;
+      const tap = movs.length || ant > 0;
+      const clave = 'm|' + seccion + '|' + r.categoria_excel + '|' + r.subcategoria_excel;
+      const abierta = tap && resumenAbiertas.has(clave);
+      const lista = !movs.length ? '' : '<ul class="det">' + movs.map((m, i) => {
         const ref = clave + '#' + i;
         resumenMovs[ref] = m;
-        const quien = m.fecha ? `${fmtCorta(m.fecha)} · ${esc(m.cargado_por)}` : 'a mano';
+        const q = m.fecha ? `${fmtCorta(m.fecha)} · ${esc(m.cargado_por)}` : 'a mano';
         return `<li data-ref="${esc(ref)}" class="${m.id ? 'editable' : ''}">
-          <span class="dd"><span class="dt">${esc(m.detalle || r.nombre)}</span><span class="dq">${quien}</span></span>
+          <span class="dd"><span class="dt">${esc(m.detalle || r.nombre)}</span><span class="dq">${q}</span></span>
           <span class="di">${fmtEUR(m.importe)}</span></li>`;
       }).join('') + '</ul>';
-      return `<div class="row${movs.length ? ' tap' : ''}${abierta ? ' abierta' : ''}" data-clave="${esc(clave)}">
+      const desp = !tap ? '' : `<div class="desp"${abierta ? '' : ' hidden'}>
+          <div class="cmp"><span>Este mes <b>${fmtEUR(r.gastado)}</b></span><span>${esc(antCorto)} <b>${fmtEUR(ant)}</b></span><span>${difHTML(r.gastado, ant)}</span></div>
+          ${viajesHTML(r.viajes)}${lista}</div>`;
+      return `<div class="row${tap ? ' tap' : ''}${abierta ? ' abierta' : ''}" data-clave="${esc(clave)}">
         <div class="top2"><span class="n">${esc(r.icono || '')} ${esc(r.nombre)}${movs.length ? ` <span class="cnt">${movs.length}</span>` : ''}</span>
-        <span class="m"><b>${fmtEUR(r.gastado)}</b>${r.ppto ? ' / ' + fmtEUR(r.ppto) : ''}${movs.length ? '<span class="chev">›</span>' : ''}</span></div>
-        <div class="bar"><i class="${cls}" style="width:${ancho}%"></i></div>${detalle}</div>`;
+        <span class="m"><b>${fmtEUR(r.gastado)}</b>${r.ppto ? ' / ' + fmtEUR(r.ppto) : ''}${tap ? '<span class="chev">›</span>' : ''}</span></div>
+        <div class="bar"><i class="${cls}" style="width:${ancho}%"></i></div>${desp}</div>`;
     }).join('') + '</div>';
   };
+  const vsAnt = (act, ant) => t.compartidoAnterior !== undefined ? `<div class="p">vs ${esc(antCorto)} ${difHTML(act, ant)}</div>` : '';
   $('#resumen').innerHTML = `
     <div class="totales">
-      <div class="tot"><div class="k">Compartidos</div><div class="v">${fmtEUR(t.compartido)}</div><div class="p">de ${fmtEUR(t.compartidoPpto)}</div></div>
-      <div class="tot"><div class="k">Personales (${esc(d.usuario)})</div><div class="v">${fmtEUR(t.personal)}</div><div class="p">de ${fmtEUR(t.personalPpto)}</div></div>
+      <div class="tot"><div class="k">Compartidos</div><div class="v">${fmtEUR(t.compartido)}</div><div class="p">de ${fmtEUR(t.compartidoPpto)}</div>${vsAnt(t.compartido, t.compartidoAnterior)}</div>
+      <div class="tot"><div class="k">Personales (${esc(d.usuario)})</div><div class="v">${fmtEUR(t.personal)}</div><div class="p">de ${fmtEUR(t.personalPpto)}</div>${vsAnt(t.personal, t.personalAnterior)}</div>
       <div class="tot"><div class="k">Ingresos</div><div class="v">${fmtEUR(t.ingresos)}</div><div class="p">tuyos ${fmtEUR(t.ingresosUsuario)}</div></div>
+    </div>
+    <div class="bloque"><h3>Compartido</h3>${barras(d.compartido, 'c')}</div>
+    <div class="bloque"><h3>Personal de ${esc(d.usuario)}</h3>${barras(d.personal, 'p')}</div>
+    ${desdeCache ? '<p class="vacio">Mostrando la última versión guardada…</p>' : ''}`;
+}
+
+/* ---------- Año ---------- */
+
+let anioResumen = new Date().getFullYear();
+
+function moverAnio(delta) {
+  anioResumen += delta;
+  cargarAnio();
+}
+
+async function cargarAnio() {
+  $('#anioLabel').textContent = String(anioResumen);
+  $('#anioNext').disabled = anioResumen >= new Date().getFullYear();
+  const clave = 'anio.' + anioResumen + '.' + quien;
+  const cache = LS.get(clave, null);
+  if (cache) pintarAnio(cache, true);
+  else $('#anio').innerHTML = '<p class="vacio">Cargando…</p>';
+  try {
+    const data = await api('resumenAnio', { anio: anioResumen, usuario: quien });
+    LS.set(clave, data);
+    if (data.anio === anioResumen) pintarAnio(data, false);
+  } catch (err) {
+    if (!cache) $('#anio').innerHTML = `<p class="vacio">No se pudo cargar el año.<br>${esc(err.message)}</p>`;
+  }
+}
+
+function pintarAnio(d, desdeCache) {
+  const t = d.totales;
+  const prev = d.anio - 1;
+  const hasta = d.hasta || 12;
+  const periodo = hasta === 12 ? 'año completo' : 'ene–' + MESES_CORTOS[hasta - 1];
+  const barras = (filas, seccion) => {
+    const visibles = filas.filter(r => r.gastado || r.ppto || r.anterior);
+    if (!visibles.length) return '<p class="vacio">Sin gastos ni presupuesto este año.</p>';
+    return '<div class="barras">' + visibles.map(r => {
+      const { cls, ancho } = barraPct(r.gastado, r.ppto);
+      const clave = 'a|' + seccion + '|' + r.categoria_excel + '|' + r.subcategoria_excel;
+      const abierta = resumenAbiertas.has(clave);
+      const filasMes = [];
+      for (let i = 0; i < hasta; i++) {
+        const a = r.meses[i] || 0, b = r.mesesAnterior[i] || 0;
+        if (!a && !b) continue;
+        filasMes.push(`<tr><td>${MESES_CORTOS[i]}</td><td>${a ? fmtEUR(a) : '—'}</td><td>${b ? fmtEUR(b) : '—'}</td></tr>`);
+      }
+      const tabla = filasMes.length ? `<table class="tmes"><thead><tr><th></th><th>${d.anio}</th><th>${prev}</th></tr></thead><tbody>${filasMes.join('')}</tbody></table>` : '';
+      const desp = `<div class="desp"${abierta ? '' : ' hidden'}>
+          <div class="cmp"><span>${d.anio} <b>${fmtEUR(r.gastado)}</b></span><span>${prev} <b>${fmtEUR(r.anterior)}</b></span><span>${difHTML(r.gastado, r.anterior)}</span></div>
+          ${r.ppto ? `<p class="mini">Presupuesto: ${fmtEUR(r.pptoMensual)}/mes · ${fmtEUR(r.ppto)}/año · ${r.ppto >= r.gastado ? 'quedan ' + fmtEUR(r.ppto - r.gastado) : 'pasado por ' + fmtEUR(r.gastado - r.ppto)}</p>` : ''}
+          ${viajesHTML(r.viajes)}${tabla}</div>`;
+      return `<div class="row tap${abierta ? ' abierta' : ''}" data-clave="${esc(clave)}">
+        <div class="top2"><span class="n">${esc(r.icono || '')} ${esc(r.nombre)}</span>
+        <span class="m"><b>${fmtEUR(r.gastado)}</b>${r.ppto ? ' / ' + fmtEUR(r.ppto) : ''}<span class="chev">›</span></span></div>
+        <div class="bar"><i class="${cls}" style="width:${ancho}%"></i></div>
+        <div class="vsprev">${prev}: ${fmtEUR(r.anterior)} · ${difHTML(r.gastado, r.anterior)}</div>${desp}</div>`;
+    }).join('') + '</div>';
+  };
+  $('#anio').innerHTML = `
+    <p class="ayuda centro">${d.anio} vs ${prev}, mismos meses (${periodo}). Presupuesto anual = mensual × 12.</p>
+    <div class="totales">
+      <div class="tot"><div class="k">Compartidos</div><div class="v">${fmtEUR(t.compartido)}</div><div class="p">de ${fmtEUR(t.compartidoPpto)}</div><div class="p">vs ${prev} ${difHTML(t.compartido, t.compartidoAnterior)}</div></div>
+      <div class="tot"><div class="k">Personales (${esc(d.usuario)})</div><div class="v">${fmtEUR(t.personal)}</div><div class="p">de ${fmtEUR(t.personalPpto)}</div><div class="p">vs ${prev} ${difHTML(t.personal, t.personalAnterior)}</div></div>
+      <div class="tot"><div class="k">Total ${d.anio}</div><div class="v">${fmtEUR(t.compartido + t.personal)}</div><div class="p">${prev}: ${fmtEUR(t.compartidoAnterior + t.personalAnterior)}</div></div>
     </div>
     <div class="bloque"><h3>Compartido</h3>${barras(d.compartido, 'c')}</div>
     <div class="bloque"><h3>Personal de ${esc(d.usuario)}</h3>${barras(d.personal, 'p')}</div>
@@ -882,25 +1038,10 @@ function enlazarGeneral() {
   });
   $('#mesPrev').addEventListener('click', () => moverMes(-1));
   $('#mesNext').addEventListener('click', () => moverMes(1));
-  $('#resumen').addEventListener('click', async e => {
-    const li = e.target.closest('li[data-ref]');
-    if (li) {
-      const m = resumenMovs[li.dataset.ref];
-      if (!m || !m.id) { toast('Cargado a mano en el sheet: edítalo allí'); return; }
-      const cola = await DB.all().catch(() => []);
-      const mov = cola.find(x => x.id === m.id) || recientes.find(x => x.id === m.id);
-      if (mov) abrirMov(mov);
-      else toast('Actualiza la lista en Movimientos para editarlo');
-      return;
-    }
-    const row = e.target.closest('.row.tap');
-    if (!row) return;
-    const det = row.querySelector('.det');
-    const abrir = det.hidden;
-    det.hidden = !abrir;
-    row.classList.toggle('abierta', abrir);
-    if (abrir) resumenAbiertas.add(row.dataset.clave); else resumenAbiertas.delete(row.dataset.clave);
-  });
+  $('#anioPrev').addEventListener('click', () => moverAnio(-1));
+  $('#anioNext').addEventListener('click', () => moverAnio(1));
+  enlazarDesplegables('#resumen');
+  enlazarDesplegables('#anio');
   $('#listaFijos').addEventListener('change', async e => {
     const inp = e.target.closest('input[data-fila]');
     if (!inp) return;
