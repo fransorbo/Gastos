@@ -5,6 +5,7 @@ var console = { log: (...a) => print(a.join(' ')), error: (...a) => print('ERR '
 function FakeRange(sh, r, c, nr, nc) { this.sh = sh; this.r = r; this.c = c; this.nr = nr; this.nc = nc; }
 FakeRange.prototype = {
   _ensure() { this.sh._ensure(this.r + this.nr - 1, this.c + this.nc - 1); },
+  getDisplayValues() { return this.getValues().map(r => r.map(v => v instanceof Date ? v.toISOString().slice(0, 10) : String(v === null || v === undefined ? '' : v))); },
   getValues() { const out = []; for (let i = 0; i < this.nr; i++) { const row = []; for (let j = 0; j < this.nc; j++) row.push(this.sh._get(this.r + i, this.c + j)); out.push(row); } return out; },
   setValues(v) {
     if (v.length !== this.nr || v[0].length !== this.nc) throw new Error('setValues size mismatch ' + v.length + 'x' + v[0].length + ' vs ' + this.nr + 'x' + this.nc);

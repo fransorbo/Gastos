@@ -110,13 +110,16 @@ function categViajes_() {
   const out = { porFila: {}, info: {}, filas: 0 };
   const sh = ssCompartido_().getSheetByName(TAB.VIAJES);
   if (sh && sh.getLastRow() >= 2) {
-    sh.getRange(2, 1, sh.getLastRow() - 1, 10).getValues().forEach(f => {
+    const rango = sh.getRange(2, 1, sh.getLastRow() - 1, 10);
+    // MES AÑO se lee como texto ("dic-24"): Sheets a veces lo convierte en fecha (24 de diciembre)
+    const textos = rango.getDisplayValues();
+    rango.getValues().forEach((f, i) => {
       const lugar = String(f[7] || '').trim();
       if (!lugar) return;
       let y = Number(f[5]), m = Number(f[6]);
       if (!y || !m) { const p = mesAnio_(f[3]); if (p) { y = p.y; m = p.m; } }
       if (!y || !m) return;
-      const viaje = mesAnio_(f[8]) || { y, m };
+      const viaje = mesAnio_(textos[i][8]) || mesAnio_(f[8]) || { y, m };
       const crudo = lugar + ' ' + String(viaje.y).slice(-2);
       const nombre = ALIAS_VIAJES_[norm_(crudo)] || crudo;
       out.porFila[claveFila_(tabDeTipo_(f[9]), y, m, f[2], num_(f[4]))] = nombre;
