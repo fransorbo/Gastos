@@ -1,7 +1,7 @@
 /* Gastos F&C — PWA para cargar gastos e ingresos en Google Sheets. */
 'use strict';
 
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 
 /* ============================ Utilidades ============================ */
 
@@ -103,7 +103,7 @@ const CONFIG_POR_DEFECTO = {
   },
   reparto: { 'Alquiler': { fran: 1, cami: 0 }, 'Servicios de Casa': { fran: 1, cami: 0 } },
   pctIngresos: {},
-  tiposIngreso: ['Sueldo', 'Paro', 'Extra-freelance', 'Reembolso-devolución', 'Intereses'],
+  tiposIngreso: ['Sueldo', 'Paro', 'Extra-freelance', 'Reembolso-devolución', 'Intereses', 'Bizum'],
 };
 
 let cfg = LS.get('config', null) || CONFIG_POR_DEFECTO;
@@ -266,11 +266,16 @@ function grupoDe(nombre) {
   return c ? c.padre : '';
 }
 
+// Tipos de ingreso con emoji y los que solo pueden entrar por una cuenta
+const EMOJI_INGRESO = { Bizum: '🍺' };
+const CUENTA_INGRESO = { Bizum: 'Revolut' };
+const txtIngreso = n => n + (EMOJI_INGRESO[n] ? ' ' + EMOJI_INGRESO[n] : '');
+
 function renderFormEstatico() {
   $('#cats').innerHTML = grupos().map(c =>
     `<button type="button" class="cat" data-v="${esc(c.categoria_app)}"><span class="ico">${esc(c.icono)}</span><span class="txt">${esc(c.categoria_app)}</span></button>`).join('');
   $('#tiposIngreso').innerHTML = (cfg.tiposIngreso || []).map(n =>
-    `<button type="button" class="chip" data-v="${esc(n)}">${esc(n)}</button>`).join('');
+    `<button type="button" class="chip" data-v="${esc(n)}">${esc(txtIngreso(n))}</button>`).join('');
 }
 
 function marcar(contenedor, valor) {
@@ -285,7 +290,9 @@ function pintarForm() {
   $('.solo-ingreso').hidden = !ingreso;
   $('#importe').value = f.importe;
   // Formas de pago del perfil (+ la del movimiento que se edita, si es de otra persona)
-  const formas = formasDe(quien).slice();
+  let formas = formasDe(quien).slice();
+  const cuentaFija = ingreso && CUENTA_INGRESO[f.tipo_ingreso];   // ej. Bizum → solo Revolut
+  if (cuentaFija) { formas = [cuentaFija]; f.forma_pago = cuentaFija; }
   if (f.forma_pago && !formas.includes(f.forma_pago)) formas.push(f.forma_pago);
   $('#formas').style.setProperty('--n', Math.min(Math.max(formas.length, 1), 5));
   $('#formas').classList.toggle('muchas', formas.length >= 5);
@@ -476,7 +483,7 @@ async function guardar() {
     importe_eur: importe,
     categoria_app: gasto ? f.categoria_app : '',
     detalle: (f.detalle || '').trim(),
-    forma_pago: f.forma_pago || '',
+    forma_pago: (!gasto && CUENTA_INGRESO[f.tipo_ingreso]) || f.forma_pago || '',
     personal_o_compartido: gasto ? f.personal_o_compartido : 'Personal',
     pagado_por: f.pagado_por || quien,
     pct_fran: comp ? f.pct_fran / 100 : '',
@@ -666,9 +673,9 @@ async function renderMovs() {
   $('#movsVacio').hidden = lista.length > 0;
   $('#listaMovs').innerHTML = lista.map((m, i) => {
     const ing = m.tipo === 'Ingreso';
-    const titulo = m.detalle || (ing ? m.tipo_ingreso : m.categoria_app);
+    const titulo = m.detalle || (ing ? txtIngreso(m.tipo_ingreso) : m.categoria_app);
     const partes = [fmtCorta(m.fecha)];
-    if (ing) partes.push('Ingreso · ' + (m.tipo_ingreso || ''), 'para ' + m.pagado_por);
+    if (ing) partes.push('Ingreso · ' + txtIngreso(m.tipo_ingreso || ''), 'para ' + m.pagado_por);
     else partes.push(m.categoria_app, m.personal_o_compartido === 'Compartido' ? 'Compartido · pagó ' + m.pagado_por : 'Personal ' + m.pagado_por);
     partes.push('por ' + m.cargado_por);
     const st = m._sync === 'error' ? `<span class="st err">⚠️ ${esc(m._error || 'error')}</span>`

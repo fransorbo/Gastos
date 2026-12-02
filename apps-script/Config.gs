@@ -116,7 +116,7 @@ const CONFIG_REPARTO_INICIAL = [
 ];
 
 const CONFIG_PARAMETROS_INICIALES = [
-  ['tipos_ingreso', 'Sueldo,Paro,Extra-freelance,Reembolso-devolución,Intereses'],
+  ['tipos_ingreso', 'Sueldo,Paro,Extra-freelance,Reembolso-devolución,Intereses,Bizum'],
   ['reparto_defecto_fran', 0.6],
   ['nota', 'Si cambias algo aquí, en la app ve a Ajustes → Recargar configuración'],
 ];

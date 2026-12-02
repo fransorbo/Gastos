@@ -162,7 +162,7 @@ El `setup` ya instaló un **activador diario** sobre las 7:00 que ejecuta `gener
 - **El detalle** sugiere los últimos que usaste en esa categoría.
 - **Un gasto personal** va a `Detalle Camila` o a `Gastos Fran` según quién eres en ese móvil.
 
-**Cargar un ingreso:** pestaña **Ingreso** → importe → tipo (Sueldo / Paro / Extra-freelance / Reembolso-devolución / Intereses) → quién lo recibe → cuenta → Guardar. Los ingresos **solo** van a `Movimientos` (ver sección 11).
+**Cargar un ingreso:** pestaña **Ingreso** → importe → tipo (Sueldo / Paro / Extra-freelance / Reembolso-devolución / Intereses / Bizum 🍺, que va siempre a Revolut) → quién lo recibe → cuenta → Guardar. Los ingresos **solo** van a `Movimientos` (ver sección 11).
 
 **Sin conexión:** guarda igual. Arriba aparece **⏳ N pendientes**. Se envían solos al recuperar internet o al abrir la app; también puedes tocar el aviso. Si algo falla, sale **⚠️** y el motivo en *Movimientos*.
 
