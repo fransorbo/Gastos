@@ -15,6 +15,7 @@ const TAB = {
   FIJOS: 'Fijos',
   PPTO: 'PPTO',
   INGRESOS: 'Ingresos',
+  VIAJES: 'CATEG VIAJES',        // opcional: a qué viaje pertenece cada gasto viejo de Viajes
 };
 
 // Tabs donde se copian los gastos (definida aquí para no depender del orden de carga de archivos).

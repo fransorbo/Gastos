@@ -95,6 +95,14 @@ class H(SimpleHTTPRequestHandler):
             pers = [fila('Ropa y calzado', '👕', 'Ropa', 640, 980, 100)]
             t = lambda arr, k: round(sum(x[k] for x in arr), 2)
             return self._send({'ok': True, 'data': {'anio': y, 'usuario': body['usuario'], 'hasta': 12, 'compartido': comp, 'personal': pers,
+                'viajes': [] if y < 2026 else [
+                    {'nombre': 'ARG 26', 'y': 2026, 'm': 3, 'compartido': 2275.06, 'personal': 0, 'total': 2275.06, 'lineas': [
+                        {'detalle': '1-Vuelo Arg (con valija grande)', 'importe': 213.06, 'y': 2025, 'm': 9, 'de': 'compartido'},
+                        {'detalle': 'iberia asiento check in', 'importe': 37, 'y': 2026, 'm': 4, 'de': 'compartido'}]},
+                    {'nombre': 'Granada 26', 'y': 2026, 'm': 3, 'compartido': 0, 'personal': 290.46, 'total': 290.46, 'lineas': [
+                        {'detalle': 'GRANADA - alojaimiento 2 noches', 'importe': 128, 'y': 2026, 'm': 3, 'de': 'personal'}]},
+                    {'nombre': 'TFE 26', 'y': 2026, 'm': 11, 'compartido': 548.33, 'personal': 0, 'total': 548.33, 'lineas': [
+                        {'detalle': 'DEBITO FRACCIONADO - VUELOS X 4 TENERIFE', 'importe': 63.15, 'y': 2026, 'm': 7, 'de': 'compartido'}]}],
                 'totales': {'compartido': t(comp, 'gastado'), 'compartidoPpto': t(comp, 'ppto'), 'compartidoAnterior': t(comp, 'anterior'),
                             'personal': t(pers, 'gastado'), 'personalPpto': t(pers, 'ppto'), 'personalAnterior': t(pers, 'anterior')}}})
         if a == 'fijos': return self._send({'ok': True, 'data': STATE['fijos']})

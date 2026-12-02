@@ -299,3 +299,7 @@ main { padding: 0 12px; }
 .sub-titulo { font-size: 15px; margin: 20px 2px 4px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
 .chip.nuevo { border: 1px dashed var(--accent); color: var(--accent); background: transparent; }
 .mesnav button:disabled { opacity: .3; }
+.tviaje td:nth-child(2) { text-align: left; padding-left: 8px; }
+.tviaje td:first-child { white-space: nowrap; }
+.tviaje i { color: var(--muted); font-style: normal; font-size: 12px; }
+.row .n small { color: var(--muted); font-weight: 400; }

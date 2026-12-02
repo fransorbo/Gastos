@@ -184,6 +184,31 @@ const nv = post({ token, action: 'nuevoViaje', nombre: ' par 27 ' });
 check(nv.ok && nv.data.categorias.some(c => c.categoria_app === 'PAR 27' && c.mostrar === 'viaje' && c.padre === 'Viajes'), 'nuevoViaje agrega "PAR 27" en Config');
 check(post({ token, action: 'nuevoViaje', nombre: 'PAR 27' }).ok === false, 'nuevoViaje rechaza duplicados');
 check(post({ token, action: 'sync', items: [{ id: 'vj3', cargado_por: 'Cami', tipo: 'Gasto', fecha: key + '-09', importe_eur: 5, categoria_app: 'PAR 27', personal_o_compartido: 'Personal', pagado_por: 'Cami' }] }).data[0].ok, 'se puede cargar en el viaje nuevo');
+{
+  // Tab CATEG VIAJES: copia de una fila vieja de Viajes con su lugar y mes del viaje
+  const amb3 = ss.getSheetByName('Detalle Ambos');
+  const fv = amb3.getRange(1, 1, amb3.getLastRow(), 7).getValues().find(r => /algo viejo/.test(r[2]));
+  const cvSh = ss.insertSheet('CATEG VIAJES');
+  const mesesTxt = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
+  cvSh.getRange(1, 1, 4, 10).setValues([
+    ['Categoria Principal', 'Subcategoría', 'Detalle', 'Periodo', 'Valor', 'AÑO', 'MES', 'LUGAR', 'MES AÑO', 'TIPO'],
+    [fv[0], fv[1], fv[2], fv[3], '10,00€', String(Y), String(M), 'Tenerife', 'nov-' + String(Y).slice(-2), 'GASTOS AMBOS'],
+    ['Viajes_Eventos_Otros', 'Viajes', 'tren viejo', 'x', '$ 99,00', String(Y), String(M), 'Segovia', 'dic-24', 'Gastos cami'],
+    ['Viajes_Eventos_Otros', 'Viajes', 'otro', 'x', '1', String(Y), String(M), '', '', 'GASTOS AMBOS'],
+  ]);
+  _cache.det = null; _cache.cv = null;
+  check(mesAnio_('sept-26').m === 9 && mesAnio_('dic-24').y === 2024 && mesAnio_('Ene-2025').m === 1, 'MES AÑO: entiende "sept-26", "dic-24", "Ene-2025"');
+  const rmv = post({ token, action: 'resumen', mes: key, usuario: 'Fran' });
+  const vm = rmv.data.compartido.find(x => x.nombre === 'Viajes').viajes;
+  print('  viajes con CATEG: ' + JSON.stringify(vm));
+  const esperado = Y === 2026 ? 'TFE 26' : 'Tenerife ' + String(Y).slice(-2);
+  check(vm.length === 1 && vm[0].nombre === esperado && vm[0].gastado === 36.64, 'la fila vieja toma el viaje de CATEG VIAJES (alias a ' + esperado + ')');
+  const rav = post({ token, action: 'resumenAnio', anio: Y, usuario: 'Fran' }).data.viajes;
+  print('  viajes del año: ' + JSON.stringify(rav.map(v => [v.nombre, v.m, v.total, v.lineas.length])));
+  check(rav.length === 1 && rav[0].nombre === esperado && rav[0].total === 36.64 && rav[0].compartido === 36.64 && rav[0].lineas.length === 2, 'Año: lista de viajes con costo total y líneas');
+  ss.sheets.splice(ss.sheets.indexOf(cvSh), 1);
+  _cache.cv = null;
+}
 post({ token, action: 'sync', items: ['vj1', 'vj2', 'vj3'].map(id => ({ id, estado: 'borrado', editado_en: '2099-01-01T00:00:00Z' })) });
 
 print('\nTODO OK');

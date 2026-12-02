@@ -248,3 +248,11 @@ Cuenta **todos** los tipos de ingreso: sueldo, paro, extra, reembolso e interese
 - El reparto se guarda en cada gasto en el momento de cargarlo. Un gasto compartido cargado antes de que estén los dos sueldos se queda con el reparto del último mes completo. Puedes editarlo después.
 
 **Para 2027:** cuando añadas las columnas de 2027 a la derecha (año en la fila 1, meses en la fila 3), copia las fórmulas de AJ4:AK5 y cambia las fechas de `DATE(…)`. También copia las de TOTAL y %. La app detecta sola las columnas nuevas.
+
+
+## Tab CATEG VIAJES (viajes anteriores)
+
+Copia de las filas viejas de Viajes (columnas A–G iguales a Detalle) con **LUGAR**, **MES AÑO** del viaje y **TIPO** (`GASTOS AMBOS` / `Gastos cami`). La app la usa solo para leer:
+- Cada fila de Detalle que coincide (mismo detalle, importe, año y mes) toma ese viaje en Mes y Año.
+- En **Año** aparece "Viajes de <año>": cada viaje (por la fecha del viaje) con su costo total, incluidas cuotas pagadas en otros meses.
+- El nombre es `LUGAR aa` (ej. "Segovia 24"); los de 2026 que ya existen en la app se unen a su código (Venecia + Eslovenia → VNZ 26, BEL + LUX → BLX 26, Argentina → ARG 26, Lanzarote → LNZ 26, Costa Azul, FR → FRA 26, Tenerife → TFE 26, Egipto → EGP 26). Ese emparejamiento está en `ALIAS_VIAJES_` de `Resumen.gs`.

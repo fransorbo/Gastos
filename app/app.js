@@ -1,7 +1,7 @@
 /* Gastos F&C — PWA para cargar gastos e ingresos en Google Sheets. */
 'use strict';
 
-const VERSION = '1.5.1';
+const VERSION = '1.6.0';
 
 /* ============================ Utilidades ============================ */
 
@@ -840,6 +840,7 @@ function pintarResumen(d, desdeCache) {
     </div>
     <div class="bloque"><h3>Compartido</h3>${barras(d.compartido, 'c')}</div>
     <div class="bloque"><h3>Personal de ${esc(d.usuario)}</h3>${barras(d.personal, 'p')}</div>
+    ${viajesAnioHTML(d)}
     ${desdeCache ? '<p class="vacio">Mostrando la última versión guardada…</p>' : ''}`;
 }
 
@@ -907,7 +908,32 @@ function pintarAnio(d, desdeCache) {
     </div>
     <div class="bloque"><h3>Compartido</h3>${barras(d.compartido, 'c')}</div>
     <div class="bloque"><h3>Personal de ${esc(d.usuario)}</h3>${barras(d.personal, 'p')}</div>
+    ${viajesAnioHTML(d)}
     ${desdeCache ? '<p class="vacio">Mostrando la última versión guardada…</p>' : ''}`;
+}
+
+/** Viajes hechos en el año (por fecha del viaje): costo total con todas sus cuotas. */
+function viajesAnioHTML(d) {
+  const vs = d.viajes || [];
+  if (!vs.length) return '';
+  const mesTxt = (y, m) => MESES_CORTOS[m - 1] + '-' + String(y).slice(-2);
+  const filas = vs.map(v => {
+    const clave = 'v|' + d.anio + '|' + v.nombre;
+    const abierta = resumenAbiertas.has(clave);
+    const partes = [];
+    if (v.compartido) partes.push('Compartido ' + fmtEUR(v.compartido));
+    if (v.personal) partes.push('Tuyo ' + fmtEUR(v.personal));
+    const lineas = v.lineas.map(l => `<tr><td>${esc(mesTxt(l.y, l.m))}</td><td>${esc(l.detalle)}${l.de === 'personal' ? ' <i>(tuyo)</i>' : ''}</td><td>${fmtEUR(l.importe)}</td></tr>`).join('');
+    return `<div class="row tap${abierta ? ' abierta' : ''}" data-clave="${esc(clave)}">
+      <div class="top2"><span class="n">✈️ ${esc(v.nombre)}${v.m ? ` <small>${MESES_CORTOS[v.m - 1]}</small>` : ''}</span>
+      <span class="m"><b>${fmtEUR(v.total)}</b><span class="chev">›</span></span></div>
+      <div class="vsprev">${partes.join(' · ')} · ${v.lineas.length} gasto${v.lineas.length === 1 ? '' : 's'}</div>
+      <div class="desp"${abierta ? '' : ' hidden'}><table class="tmes tviaje"><tbody>${lineas}</tbody></table></div></div>`;
+  }).join('');
+  const total = vs.reduce((s, v) => s + v.total, 0);
+  return `<div class="bloque"><h3>✈️ Viajes de ${d.anio} · ${fmtEUR(total)}</h3>
+    <p class="mini">Costo de cada viaje con todas sus cuotas, aunque se hayan pagado en otro mes o año.</p>
+    <div class="barras">${filas}</div></div>`;
 }
 
 /* ---------- Fijos ---------- */
