@@ -209,6 +209,28 @@ check(post({ token, action: 'sync', items: [{ id: 'vj3', cargado_por: 'Cami', ti
   ss.sheets.splice(ss.sheets.indexOf(cvSh), 1);
   _cache.cv = null;
 }
+{
+  // Presupuesto: cascada de una persona
+  check(valorDesde_('2027-02:33%', '2027-01') === 0 && valorDesde_('2027-02:33%', '2027-03') === 0.33, 'ahorro_meta rige desde su mes');
+  check(valorDesde_('2027-01:1040; 2027-02:2500', '2027-01') === 1040 && valorDesde_('2027-01:1040; 2027-02:2500', '2027-05') === 2500, 'ingreso esperado por tramos');
+  check(grupoPresupuesto_('Alquiler') === 'fijo' && grupoPresupuesto_('Viajes') === 'gusto' && grupoPresupuesto_('Uber,etc') === 'variable', 'grupos fijo/gusto/variable');
+  _cache.config = null; leerConfig_();
+  Object.assign(_cache.config.parametros, { ahorro_meta: '2000-01:33%', ingreso_esperado_Fran: '2000-01:2500', aporte_cuenta_comun: 1800 });
+  const pr = post({ token, action: 'presupuesto', mes: key, usuario: 'Fran' });
+  check(pr.ok, 'acción presupuesto responde');
+  const d = pr.data, ps = d.pasos;
+  print('  presupuesto: ' + JSON.stringify(ps.map(p => [p.clave, p.importe])) + ' disponible ' + d.disponible);
+  check(ps[0].importe === Math.max(2500, d.ingresos.cobrado) && (d.ingresos.aCobrar > 0) === (d.ingresos.cobrado < 2495), 'ingresos = cobrado + a cobrar hasta el esperado');
+  const alq = ps.find(p => p.clave === 'fijos').lineas.find(l => l.nombre === 'Alquiler');
+  check(alq && alq.compartido > 0 && alq.compartido % 1055 === 0, 'Alquiler: Fran paga el 100% (reparto de Config)');
+  check(ps.length === 7 && Math.abs(ps[5].importe + ps[6].importe - r2_(0.33 * ps[0].importe)) < 0.02, 'ahorro compartido + personal = 33% de los ingresos');
+  const resto = ps.slice(1).reduce((s, p) => s + p.importe, 0);
+  check(Math.abs(d.disponible - (ps[0].importe - resto)) < 0.02, 'disponible = ingresos − todo lo demás');
+  const pc = post({ token, action: 'presupuesto', mes: key, usuario: 'Cami' }).data;
+  check(!pc.pasos.find(p => p.clave === 'fijos').lineas.some(l => l.nombre === 'Alquiler'), 'Cami no ve el alquiler (es 100% de Fran)');
+  check(pc.ingresos.esperado === 1850 && pc.pasos[0].importe === Math.max(1850, pc.ingresos.cobrado) && Math.abs(pc.pasos[5].importe + pc.pasos[6].importe - 0.33 * pc.pasos[0].importe) < 0.02, 'Cami: a cobrar hasta su esperado (1850) y ahorro 33%');
+  _cache.config = null;
+}
 post({ token, action: 'sync', items: ['vj1', 'vj2', 'vj3'].map(id => ({ id, estado: 'borrado', editado_en: '2099-01-01T00:00:00Z' })) });
 
 print('\nTODO OK');

@@ -105,6 +105,26 @@ class H(SimpleHTTPRequestHandler):
                         {'detalle': 'DEBITO FRACCIONADO - VUELOS X 4 TENERIFE', 'importe': 63.15, 'y': 2026, 'm': 7, 'de': 'compartido'}]}],
                 'totales': {'compartido': t(comp, 'gastado'), 'compartidoPpto': t(comp, 'ppto'), 'compartidoAnterior': t(comp, 'anterior'),
                             'personal': t(pers, 'gastado'), 'personalPpto': t(pers, 'ppto'), 'personalAnterior': t(pers, 'anterior')}}})
+        if a == 'presupuesto':
+            feb = body['mes'] >= '2027-02'
+            L = lambda n, ic, c, p: {'nombre': n, 'icono': ic, 'compartido': c, 'personal': p, 'importe': round(c + p, 2)}
+            fij = [L('Alquiler', '🏠', 1055, 0), L('Supermercado', '🛒', 74.56, 16), L('Servicios', '💡', 108.59, 0), L('Salud', '💊', 0, 83.5)]
+            var = [L('Hogar compras y mantenimiento', '🛋️', 29.59, 0), L('Uber,etc', '🚕', 0, 7.5)]
+            gc = [L('Viajes', '✈️', 383.63, 0), L('Entretenimiento', '🎬', 159.82, 0)]
+            gp = [L('Entretenimiento', '🎬', 0, 135), L('Food & Drinks', '🍻', 0, 31)]
+            t = lambda ls: round(sum(x['importe'] for x in ls), 2)
+            ing = 2500 if feb else 1045.5
+            pasos = [{'clave': 'ingresos', 'nombre': 'Ingresos', 'tipo': 'ing', 'importe': ing, 'lineas': [{'nombre': 'Paro', 'importe': 1040}, {'nombre': 'Intereses', 'importe': 5.5}] if not feb else [{'nombre': 'A cobrar (estimado)', 'importe': 2500, 'estimado': True}]},
+                     {'clave': 'fijos', 'nombre': 'Fijos', 'tipo': 'gas', 'importe': t(fij), 'lineas': fij},
+                     {'clave': 'variables', 'nombre': 'Variables', 'tipo': 'gas', 'importe': t(var), 'lineas': var},
+                     {'clave': 'gustosC', 'nombre': 'Gustos compartidos', 'tipo': 'gus', 'importe': t(gc), 'lineas': gc},
+                     {'clave': 'gustosP', 'nombre': 'Gustos personales', 'tipo': 'gus', 'importe': t(gp), 'lineas': gp}]
+            if feb:
+                pasos += [{'clave': 'ahorroC', 'nombre': 'Ahorro compartido', 'tipo': 'aho', 'importe': 341.55, 'lineas': []},
+                          {'clave': 'ahorroP', 'nombre': 'Ahorro personal', 'tipo': 'aho', 'importe': 483.45, 'lineas': []}]
+            disp = round(ing - sum(p['importe'] for p in pasos[1:]), 2)
+            return self._send({'ok': True, 'data': {'mes': body['mes'], 'usuario': body['usuario'], 'ingresos': {'cobrado': 0 if feb else ing, 'aCobrar': 2500 if feb else 0, 'esperado': 2500 if feb else 0},
+                'meta': 0.33 if feb else 0, 'pct': 0.575, 'aporte': 1035, 'pasos': pasos, 'disponible': disp}})
         if a == 'fijos': return self._send({'ok': True, 'data': STATE['fijos']})
         if a == 'fijoToggle':
             for f in STATE['fijos']:

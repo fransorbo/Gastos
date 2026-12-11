@@ -8,7 +8,7 @@ mkdir -p apps-script-un-archivo
   echo "// Gastos Fran & Cami — backend completo en UN archivo (generado por tests/combinar.sh)."
   echo "// Pega TODO esto en el editor de Apps Script. El código fuente está en /apps-script."
   echo "// ============================================================================"
-  for f in Config Code Movimientos Resumen Fijos Setup Tests; do
+  for f in Config Code Movimientos Resumen Presupuesto Fijos Setup Tests; do
     echo; echo "// ----------------------------- $f.gs -----------------------------"; echo
     cat "apps-script/$f.gs"
   done

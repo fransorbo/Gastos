@@ -126,6 +126,10 @@ const CONFIG_REPARTO_INICIAL = [
 const CONFIG_PARAMETROS_INICIALES = [
   ['tipos_ingreso', 'Sueldo,Paro,Extra-freelance,Reembolso-devolución,Intereses,Bizum'],
   ['reparto_defecto_fran', 0.6],
+  ['ahorro_meta', '2027-02:33%'],
+  ['ingreso_esperado_Fran', '2027-01:1040; 2027-02:2500'],
+  ['ingreso_esperado_Cami', '2026-12:1850'],
+  ['aporte_cuenta_comun', 1800],
   ['nota', 'Si cambias algo aquí, en la app ve a Ajustes → Recargar configuración'],
 ];
 
@@ -150,6 +154,7 @@ const FIJOS_INICIALES = [
  *   list       → últimos movimientos
  *   resumen    → { mes: 'AAAA-MM', usuario: 'Fran'|'Cami' } (incluye el mes anterior para comparar)
  *   resumenAnio→ { anio: 2026, usuario } año vs mismos meses del año anterior y presupuesto anual
+ *   presupuesto→ { mes: '2026-12', usuario } cascada del mes de esa persona (ingresos, fijos, variables, gustos, ahorro)
  *   nuevoViaje → { nombre: 'PAR 27' } agrega un viaje (subcategoría de Viajes) en Config
  *   fijos      → lista de la tab Fijos
  *   fijoToggle → { fila, activo }
@@ -175,6 +180,7 @@ function doPost(e) {
       case 'list': return json_({ ok: true, data: listarMovimientos_(req.limite || 50) });
       case 'resumen': return json_({ ok: true, data: resumenMes_(req.mes, req.usuario) });
       case 'resumenAnio': return json_({ ok: true, data: resumenAnio_(req.anio, req.usuario) });
+      case 'presupuesto': return json_({ ok: true, data: presupuesto_(req.mes, req.usuario) });
       case 'nuevoViaje': return json_({ ok: true, data: nuevoViaje_(req.nombre) });
       case 'fijos': return json_({ ok: true, data: listarFijos_() });
       case 'fijoToggle': return json_({ ok: true, data: toggleFijo_(req.fila, req.activo) });
@@ -1025,6 +1031,155 @@ function resumenAnio_(anio, usuario) {
       compartido: tot(compartido, 'gastado'), compartidoPpto: tot(compartido, 'ppto'), compartidoAnterior: tot(compartido, 'anterior'),
       personal: tot(personal, 'gastado'), personalPpto: tot(personal, 'ppto'), personalAnterior: tot(personal, 'anterior'),
     },
+  };
+}
+
+// ----------------------------- Presupuesto.gs -----------------------------
+
+/**
+ * Presupuesto del mes de UNA persona (cada uno ve solo lo suyo):
+ *   tus ingresos (cobrados + a cobrar)
+ *   − fijos − variables (tu parte de lo compartido + lo personal)
+ *   − gustos compartidos (tu parte) − gustos personales
+ *   − ahorro compartido − ahorro personal (meta, p. ej. 33 % desde 2027-02)
+ *   = disponible para seguir gastando.
+ *
+ * Parámetros en la tab Config (clave / valor). Formato "AAAA-MM:valor; AAAA-MM:valor":
+ * cada valor rige desde ese mes en adelante (un número solo rige siempre).
+ *   ahorro_meta            → "2027-02:33%"
+ *   ingreso_esperado_Fran  → "2027-01:1040; 2027-02:2500"
+ *   ingreso_esperado_Cami  → "2026-12:1850"
+ *   aporte_cuenta_comun    → 1800  (lo que ponen entre los dos por mes para lo compartido)
+ */
+
+// Grupo de cada subcategoría (Subcategoría de las tabs Detalle). Lo que no está acá es "variable".
+const GRUPO_PRESUPUESTO_ = (() => {
+  const g = {};
+  ['Alquiler', 'Servicios', 'Internet y Movil', 'Suscripciones', 'Impuestos', 'Muebles IKEA cuotas',
+    'Supermercado', 'Transporte público', 'Deporte', 'Salud', 'Educación']
+    .forEach(s => { g[norm_(s)] = 'fijo'; });
+  ['Viajes', 'Food & Drinks', 'Cafe', 'Entretenimiento', 'Regalos', 'Eventos especiales', 'Delivery']
+    .forEach(s => { g[norm_(s)] = 'gusto'; });
+  return g;
+})();
+const grupoPresupuesto_ = sub => GRUPO_PRESUPUESTO_[norm_(sub)] || 'variable';
+
+/** Valor de un parámetro "AAAA-MM:valor; …" vigente en el mes (0 si todavía no rige). */
+function valorDesde_(txt, mes) {
+  if (txt === '' || txt === null || txt === undefined) return 0;
+  if (typeof txt === 'number') return txt;
+  const s = String(txt).trim();
+  if (!/\d{4}-\d{2}\s*:/.test(s)) return num_(s);
+  let val = 0, desde = '';
+  s.split(/[;\n]+/).forEach(parte => {
+    const m = parte.trim().match(/^(\d{4}-\d{2})\s*:\s*(.+)$/);
+    if (m && m[1] <= mes && m[1] >= desde) { desde = m[1]; val = num_(m[2]); }
+  });
+  return val;
+}
+
+/** % de los ingresos del mes de esa persona: tab Ingresos, si no los ingresos esperados, si no el último conocido. */
+function pctUsuarioMes_(mes, usuario) {
+  const p = leerPctIngresos_()[mes];
+  if (p) return usuario === 'Cami' ? p.cami : p.fran;
+  const par = leerConfig_().parametros;
+  const f = valorDesde_(par.ingreso_esperado_Fran, mes), c = valorDesde_(par.ingreso_esperado_Cami, mes);
+  if (f > 0 && c > 0) return Math.round((usuario === 'Cami' ? c : f) / (f + c) * 1000) / 1000;
+  const r = repartoPara_('', mes + '-15');
+  return usuario === 'Cami' ? r.cami : r.fran;
+}
+
+function presupuesto_(mes, usuario) {
+  const hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
+  mes = /^\d{4}-\d{2}$/.test(String(mes || '')) ? mes : hoy;
+  usuario = usuario === 'Cami' ? 'Cami' : 'Fran';
+  const anio = Number(mes.slice(0, 4)), nMes = Number(mes.slice(5, 7));
+  const par = leerConfig_().parametros;
+  const etiquetas = etiquetas_();
+  const { filas: filasMov, porId: movs } = movsPorId_();
+
+  // ---- Ingresos de la persona (Movimientos) + lo que falta cobrar según el esperado
+  const porTipo = {};
+  let cobrado = 0;
+  filasMov.forEach(o => {
+    if (o.tipo !== 'Ingreso' || o.estado === 'borrado' || o.pagado_por !== usuario) return;
+    if (String(o.fecha).slice(0, 7) !== mes) return;
+    const imp = num_(o.importe_eur);
+    cobrado += imp;
+    const t = String(o.tipo_ingreso || 'Ingreso');
+    porTipo[t] = (porTipo[t] || 0) + imp;
+  });
+  const esperado = valorDesde_(par['ingreso_esperado_' + usuario], mes);
+  let aCobrar = esperado - cobrado;
+  if (aCobrar < 5) aCobrar = 0;
+  const ingresos = cobrado + aCobrar;
+
+  // ---- Gastos: tu parte de lo compartido + lo personal, por grupo y subcategoría
+  const grupos = { fijo: {}, variable: {}, gusto: {} };
+  const sumar = (grupo, k, f, campo, importe) => {
+    const et = etiquetas[k];
+    const l = grupos[grupo][k] = grupos[grupo][k] ||
+      { nombre: et ? et.nombre : f.sub, icono: et ? et.icono : '', compartido: 0, personal: 0 };
+    l[campo] += importe;
+  };
+  leerDetalle_(TAB.AMBOS).forEach(f => {
+    if (f.y !== anio || f.m !== nMes) return;
+    const mv = f.id ? movs[f.id] : null;
+    let pct;
+    if (mv && String(mv.pct_fran) !== '' && String(mv.pct_cami) !== '') {
+      pct = num_(usuario === 'Cami' ? mv.pct_cami : mv.pct_fran);
+    } else {
+      const et = etiquetas[f.k];
+      const r = repartoPara_(et ? et.nombre : f.sub, mes + '-15');
+      pct = usuario === 'Cami' ? r.cami : r.fran;
+    }
+    if (pct > 0) sumar(grupoPresupuesto_(f.sub), f.k, f, 'compartido', f.importe * pct);
+  });
+  leerDetalle_(usuario === 'Cami' ? TAB.CAMILA : TAB.FRAN).forEach(f => {
+    if (f.y === anio && f.m === nMes) sumar(grupoPresupuesto_(f.sub), f.k, f, 'personal', f.importe);
+  });
+  const lineas = (grupo, campos) => Object.keys(grupos[grupo]).map(k => {
+    const l = grupos[grupo][k];
+    const c = campos.indexOf('compartido') >= 0 ? r2_(l.compartido) : 0;
+    const p = campos.indexOf('personal') >= 0 ? r2_(l.personal) : 0;
+    return { nombre: l.nombre, icono: l.icono, compartido: c, personal: p, importe: r2_(c + p) };
+  }).filter(l => l.importe > 0).sort((a, b) => b.importe - a.importe);
+  const total = ls => r2_(ls.reduce((s, l) => s + l.importe, 0));
+
+  const fijos = lineas('fijo', ['compartido', 'personal']);
+  const variables = lineas('variable', ['compartido', 'personal']);
+  const gustosC = lineas('gusto', ['compartido']);
+  const gustosP = lineas('gusto', ['personal']);
+
+  // ---- Ahorro (meta % de tus ingresos): la parte "compartida" es la meta sobre tu aporte a la cuenta común
+  const meta = valorDesde_(par.ahorro_meta, mes);
+  const pct = pctUsuarioMes_(mes, usuario);
+  const aporte = (num_(par.aporte_cuenta_comun) || 1800) * pct;
+  const ahorroTotal = r2_(meta * ingresos);
+  const ahorroComp = r2_(Math.min(ahorroTotal, meta * aporte));
+  const ahorroPers = r2_(ahorroTotal - ahorroComp);
+
+  const pasos = [
+    { clave: 'ingresos', nombre: 'Ingresos', tipo: 'ing', importe: r2_(ingresos),
+      lineas: Object.keys(porTipo).map(t => ({ nombre: t, importe: r2_(porTipo[t]) }))
+        .concat(aCobrar ? [{ nombre: 'A cobrar (estimado)', importe: r2_(aCobrar), estimado: true }] : []) },
+    { clave: 'fijos', nombre: 'Fijos', tipo: 'gas', importe: total(fijos), lineas: fijos },
+    { clave: 'variables', nombre: 'Variables', tipo: 'gas', importe: total(variables), lineas: variables },
+    { clave: 'gustosC', nombre: 'Gustos compartidos', tipo: 'gus', importe: total(gustosC), lineas: gustosC },
+    { clave: 'gustosP', nombre: 'Gustos personales', tipo: 'gus', importe: total(gustosP), lineas: gustosP },
+  ];
+  if (meta > 0) {
+    pasos.push({ clave: 'ahorroC', nombre: 'Ahorro compartido', tipo: 'aho', importe: ahorroComp, lineas: [] });
+    pasos.push({ clave: 'ahorroP', nombre: 'Ahorro personal', tipo: 'aho', importe: ahorroPers, lineas: [] });
+  }
+  const gastado = pasos.slice(1).reduce((s, p) => s + p.importe, 0);
+
+  return {
+    mes, usuario,
+    ingresos: { cobrado: r2_(cobrado), aCobrar: r2_(aCobrar), esperado: r2_(esperado) },
+    meta, pct, aporte: r2_(aporte),
+    pasos,
+    disponible: r2_(ingresos - gastado),
   };
 }
 

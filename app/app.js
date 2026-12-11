@@ -1,7 +1,7 @@
 /* Gastos F&C — PWA para cargar gastos e ingresos en Google Sheets. */
 'use strict';
 
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 
 /* ============================ Utilidades ============================ */
 
@@ -643,7 +643,7 @@ async function actualizarBadge() {
 /* ============================ Vistas ============================ */
 
 let vistaActual = 'cargar';
-const TITULOS = { cargar: 'Cargar', movs: 'Movimientos', resumen: 'Mes', anio: 'Año', ajustes: 'Ajustes' };
+const TITULOS = { cargar: 'Cargar', movs: 'Movimientos', resumen: 'Mes', anio: 'Año', ppto: 'Presupuesto', ajustes: 'Ajustes' };
 
 function irA(v) {
   vistaActual = v;
@@ -654,6 +654,7 @@ function irA(v) {
   if (v === 'movs') { renderMovs(); refrescarMovs(); }
   if (v === 'resumen') cargarResumen();
   if (v === 'anio') cargarAnio();
+  if (v === 'ppto') cargarPpto();
   if (v === 'ajustes') { pintarAjustes(); cargarFijos(); }
 }
 
@@ -841,6 +842,110 @@ function pintarResumen(d, desdeCache) {
     <div class="bloque"><h3>Compartido</h3>${barras(d.compartido, 'c')}</div>
     <div class="bloque"><h3>Personal de ${esc(d.usuario)}</h3>${barras(d.personal, 'p')}</div>
     ${viajesAnioHTML(d)}
+    ${desdeCache ? '<p class="vacio">Mostrando la última versión guardada…</p>' : ''}`;
+}
+
+/* ---------- Presupuesto ---------- */
+
+let mesPpto = hoyStr().slice(0, 7);
+const PPTO_CORTO = { ingresos: 'Ingresos', fijos: 'Fijos', variables: 'Variables', gustosC: 'Gustos|comp.', gustosP: 'Gustos|pers.', ahorroC: 'Ahorro|comp.', ahorroP: 'Ahorro|pers.' };
+
+function moverPpto(delta) {
+  const [y, m] = mesPpto.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  mesPpto = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  cargarPpto();
+}
+
+async function cargarPpto() {
+  $('#pptoLabel').textContent = nombreMes(mesPpto);
+  const clave = 'ppto.' + mesPpto + '.' + quien;
+  const cache = LS.get(clave, null);
+  if (cache) pintarPpto(cache, true);
+  else $('#ppto').innerHTML = '<p class="vacio">Cargando…</p>';
+  try {
+    const data = await api('presupuesto', { mes: mesPpto, usuario: quien });
+    LS.set(clave, data);
+    if (data.mes === mesPpto) pintarPpto(data, false);
+  } catch (err) {
+    if (!cache) $('#ppto').innerHTML = `<p class="vacio">No se pudo cargar el presupuesto.<br>${esc(err.message)}</p>`;
+  }
+}
+
+const eur0 = n => Math.round(n).toLocaleString('es-ES');
+
+/** Gráfico de cascada en SVG: ingresos, cada resta y lo disponible. */
+function cascadaSVG(pasos, disponible) {
+  const W = 340, H = 220, top = 18, bottom = 30, left = 4;
+  const barras = [];
+  let acc = 0;
+  pasos.forEach((p, i) => {
+    if (i === 0) { barras.push({ p, a: 0, b: p.importe }); acc = p.importe; return; }
+    barras.push({ p, a: acc, b: acc - p.importe }); acc -= p.importe;
+  });
+  barras.push({ p: { clave: 'disp', tipo: disponible < 0 ? 'neg' : 'disp', importe: disponible }, a: 0, b: disponible });
+  const vals = barras.flatMap(x => [x.a, x.b]);
+  const max = Math.max(1, ...vals), min = Math.min(0, ...vals);
+  const y = v => top + (max - v) / (max - min) * (H - top - bottom - 14); // 14: lugar para el valor bajo la barra
+  const n = barras.length, paso = (W - left) / n, ancho = Math.min(30, paso * 0.66);
+  let svg = `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="eje"/>`;
+  barras.forEach((x, i) => {
+    const cx = left + paso * i + paso / 2;
+    const y1 = y(Math.max(x.a, x.b)), y2 = y(Math.min(x.a, x.b));
+    svg += `<rect x="${cx - ancho / 2}" y="${y1}" width="${ancho}" height="${Math.max(1.5, y2 - y1)}" rx="3" class="b-${x.p.tipo}"/>`;
+    if (i < n - 1) {
+      const sig = left + paso * (i + 1) + paso / 2;
+      svg += `<line x1="${cx + ancho / 2}" x2="${sig - ancho / 2}" y1="${y(x.b)}" y2="${y(x.b)}" class="con"/>`;
+    }
+    const valor = x.p.clave === 'disp' || i === 0 ? x.p.importe : -x.p.importe;
+    const ty = x.b >= x.a || x.p.clave === 'disp' && x.b >= 0 ? y1 - 4 : y2 + 11;
+    svg += `<text x="${cx}" y="${ty}" class="val">${valor < 0 ? '−' : ''}${eur0(Math.abs(valor))}</text>`;
+    const et = (x.p.clave === 'disp' ? 'Te|queda' : PPTO_CORTO[x.p.clave] || x.p.nombre).split('|');
+    et.forEach((t, j) => { svg += `<text x="${cx}" y="${H - bottom + 14 + j * 11}" class="lab">${esc(t)}</text>`; });
+  });
+  return `<svg class="cascada" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cascada del mes: ingresos, gastos, ahorro y lo que queda">${svg}</svg>`;
+}
+
+function pintarPpto(d, desdeCache) {
+  const ing = d.pasos[0].importe || 0;
+  const pct = v => ing > 0 ? Math.round(v / ing * 100) + '%' : '';
+  const disp = d.disponible;
+  const notas = [];
+  if (d.ingresos.aCobrar > 0) notas.push(`Incluye ${fmtEUR(d.ingresos.aCobrar)} a cobrar (estimado).`);
+  if (!d.meta) notas.push('Sin meta de ahorro este mes: lo que te queda es tu ahorro.');
+  const filas = d.pasos.map(p => {
+    const clave = 'ppto|' + p.clave;
+    const abierta = resumenAbiertas.has(clave);
+    let det = '';
+    if (p.clave === 'ingresos') {
+      det = p.lineas.length ? '<table class="tmes">' + p.lineas.map(l =>
+        `<tr><td>${esc(l.nombre)}</td><td>${fmtEUR(l.importe)}</td></tr>`).join('') + '</table>' : '<p class="mini">Sin ingresos cargados este mes.</p>';
+    } else if (p.tipo === 'aho') {
+      det = p.clave === 'ahorroC'
+        ? `<p class="mini">${Math.round(d.meta * 100)}% de tu aporte a lo compartido (${fmtEUR(d.aporte)}, tu ${Math.round(d.pct * 100)}%).</p>`
+        : `<p class="mini">El resto de tu meta: ${Math.round(d.meta * 100)}% de tus ingresos = ${fmtEUR(d.meta * ing)}.</p>`;
+    } else if (p.lineas.length) {
+      const dos = p.clave === 'fijos' || p.clave === 'variables';
+      det = '<table class="tmes tppto">' + (dos ? '<tr><th></th><th>Tu parte comp.</th><th>Personal</th></tr>' : '') + p.lineas.map(l =>
+        `<tr><td>${esc(l.icono || '')} ${esc(l.nombre)}</td>${dos ? `<td>${l.compartido ? fmtEUR(l.compartido) : '–'}</td><td>${l.personal ? fmtEUR(l.personal) : '–'}</td>` : `<td>${fmtEUR(l.importe)}</td>`}</tr>`).join('') + '</table>';
+    } else det = '<p class="mini">Nada este mes.</p>';
+    return `<div class="row tap${abierta ? ' abierta' : ''}" data-clave="${esc(clave)}">
+      <div class="top2"><span class="n"><i class="pt b-${p.tipo}"></i>${esc(p.nombre)}</span>
+      <span class="m"><b>${p.clave === 'ingresos' ? '' : '−'}${fmtEUR(p.importe)}</b> <small>${p.clave === 'ingresos' ? '' : pct(p.importe)}</small><span class="chev">›</span></span></div>
+      <div class="desp"${abierta ? '' : ' hidden'}>${det}</div></div>`;
+  }).join('');
+  $('#ppto').innerHTML = `
+    <div class="disp-card">
+      <div class="k">Te queda para seguir gastando</div>
+      <div class="v${disp < 0 ? ' neg' : ''}">${fmtEUR(disp)}</div>
+      ${disp < 0 ? '<div class="p neg">Te pasaste del plan este mes.</div>' : ''}
+      ${notas.map(t => `<div class="p">${esc(t)}</div>`).join('')}
+    </div>
+    ${cascadaSVG(d.pasos, disp)}
+    <div class="bloque"><div class="barras">${filas}
+      <div class="row total"><div class="top2"><span class="n"><i class="pt b-${disp < 0 ? 'neg' : 'disp'}"></i>Te queda</span><span class="m"><b>${fmtEUR(disp)}</b> <small>${pct(disp)}</small></span></div></div>
+    </div></div>
+    <p class="vacio">Solo ves tus ingresos, tu parte de lo compartido y tus gastos personales.</p>
     ${desdeCache ? '<p class="vacio">Mostrando la última versión guardada…</p>' : ''}`;
 }
 
@@ -1075,6 +1180,9 @@ function enlazarGeneral() {
   $('#anioNext').addEventListener('click', () => moverAnio(1));
   enlazarDesplegables('#resumen');
   enlazarDesplegables('#anio');
+  enlazarDesplegables('#ppto');
+  $('#pptoPrev').addEventListener('click', () => moverPpto(-1));
+  $('#pptoNext').addEventListener('click', () => moverPpto(1));
   $('#listaFijos').addEventListener('change', async e => {
     const inp = e.target.closest('input[data-fila]');
     if (!inp) return;

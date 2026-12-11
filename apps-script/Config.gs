@@ -119,6 +119,10 @@ const CONFIG_REPARTO_INICIAL = [
 const CONFIG_PARAMETROS_INICIALES = [
   ['tipos_ingreso', 'Sueldo,Paro,Extra-freelance,Reembolso-devolución,Intereses,Bizum'],
   ['reparto_defecto_fran', 0.6],
+  ['ahorro_meta', '2027-02:33%'],
+  ['ingreso_esperado_Fran', '2027-01:1040; 2027-02:2500'],
+  ['ingreso_esperado_Cami', '2026-12:1850'],
+  ['aporte_cuenta_comun', 1800],
   ['nota', 'Si cambias algo aquí, en la app ve a Ajustes → Recargar configuración'],
 ];
 

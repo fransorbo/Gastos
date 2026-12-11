@@ -256,3 +256,25 @@ Copia de las filas viejas de Viajes (columnas A–G iguales a Detalle) con **LUG
 - Cada fila de Detalle que coincide (mismo detalle, importe, año y mes) toma ese viaje en Mes y Año.
 - En **Año** aparece "Viajes de <año>": cada viaje (por la fecha del viaje) con su costo total, incluidas cuotas pagadas en otros meses.
 - El nombre es `LUGAR aa` (ej. "Segovia 24"); los de 2026 que ya existen en la app se unen a su código (Venecia + Eslovenia → VNZ 26, BEL + LUX → BLX 26, Argentina → ARG 26, Lanzarote → LNZ 26, Costa Azul, FR → FRA 26, Tenerife → TFE 26, Egipto → EGP 26). Ese emparejamiento está en `ALIAS_VIAJES_` de `Resumen.gs`.
+
+## Presupuesto (cascada del mes)
+
+La pestaña **🎯 Presupuesto** muestra, para el perfil elegido, un gráfico de cascada del mes:
+tus ingresos → − fijos − variables − gustos compartidos − gustos personales − ahorro compartido −
+ahorro personal → **lo que te queda para seguir gastando**. Cada uno ve solo lo suyo: sus ingresos,
+su parte de lo compartido (según el reparto de cada gasto) y sus gastos personales.
+
+- **Fijos**: Alquiler, Servicios, Internet y Movil, Suscripciones, Impuestos, Muebles IKEA cuotas,
+  Supermercado, Transporte público, Deporte, Salud, Educación.
+- **Gustos**: Viajes, Food & Drinks, Cafe, Entretenimiento, Regalos, Eventos especiales, Delivery.
+- **Variables**: todo lo demás (hogar, ropa, cuidado personal, taxis, otros…).
+  La lista está en `apps-script/Presupuesto.gs` (`GRUPO_PRESUPUESTO_`).
+
+Parámetros en la tab **Config** (clave / valor). Formato `AAAA-MM:valor; AAAA-MM:valor`: cada valor
+rige desde ese mes en adelante.
+
+| clave | ejemplo | qué hace |
+|---|---|---|
+| `ahorro_meta` | `2027-02:33%` | meta de ahorro sobre tus ingresos del mes |
+| `ingreso_esperado_Fran` / `_Cami` | `2027-01:1040; 2027-02:2500` | ingreso del mes; lo que falta cobrar aparece como "a cobrar (estimado)" |
+| `aporte_cuenta_comun` | `1800` | lo que ponen entre los dos para lo compartido; el ahorro compartido es la meta sobre tu parte de esto |
