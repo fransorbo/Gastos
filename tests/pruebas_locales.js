@@ -210,6 +210,13 @@ check(post({ token, action: 'sync', items: [{ id: 'vj3', cargado_por: 'Cami', ti
   _cache.cv = null;
 }
 {
+  // Fila vieja sin AÑO/MES: el mes sale del Periodo en texto ("mar-25")
+  const ambX = ss.getSheetByName('Detalle Ambos');
+  const fx = ambX.getLastRow() + 1;
+  ambX.getRange(fx, 1, 1, 7).setValues([['Vivienda_y_Servicios', 'Hogar compras y mantenimiento', 'IKEA viejo', 'mar-25', '54,89', '', '']]);
+  _cache.det = null;
+  check(leerDetalle_(TAB.AMBOS).some(f => f.detalle === 'IKEA viejo' && f.y === 2025 && f.m === 3), 'fila sin AÑO/MES toma el mes del Periodo ("mar-25")');
+  ambX.deleteRow(fx); _cache.det = null;
   // Presupuesto: cascada de una persona
   check(valorDesde_('2027-02:33%', '2027-01') === 0 && valorDesde_('2027-02:33%', '2027-03') === 0.33, 'ahorro_meta rige desde su mes');
   check(valorDesde_('2027-01:1040; 2027-02:2500', '2027-01') === 1040 && valorDesde_('2027-01:1040; 2027-02:2500', '2027-05') === 2500, 'ingreso esperado por tramos');
@@ -227,7 +234,17 @@ check(post({ token, action: 'sync', items: [{ id: 'vj3', cargado_por: 'Cami', ti
   const resto = ps.slice(1).reduce((s, p) => s + p.importe, 0);
   check(Math.abs(d.disponible - (ps[0].importe - resto)) < 0.02, 'disponible = ingresos − todo lo demás');
   const pc = post({ token, action: 'presupuesto', mes: key, usuario: 'Cami' }).data;
-  check(!pc.pasos.find(p => p.clave === 'fijos').lineas.some(l => l.nombre === 'Alquiler'), 'Cami no ve el alquiler (es 100% de Fran)');
+  const alqC = pc.pasos.find(p => p.clave === 'fijos').lineas.find(l => l.nombre === 'Alquiler');
+  check(alqC && alqC.importe === 0 && alqC.movs.length > 0 && alqC.movs.every(m => m.parte === 0 && m.total === 1055), 'Cami ve el alquiler con su parte en 0 € (es 100% de Fran)');
+  // Ningún gasto compartido se pierde: las partes de los dos suman el total de Detalle Ambos del mes
+  const totAmbos = r2_(leerDetalle_(TAB.AMBOS).filter(f => f.y === Y && f.m === M).reduce((s, f) => s + f.importe, 0));
+  const partes = dd => dd.pasos.slice(1, 5).reduce((s, p) => s + p.lineas.reduce((t, l) => t + l.compartido, 0), 0);
+  const nMovs = dd => dd.pasos.slice(1, 5).reduce((s, p) => s + p.lineas.reduce((t, l) => t + l.movs.filter(m => m.de === 'compartido').length, 0), 0);
+  const nAmbos = leerDetalle_(TAB.AMBOS).filter(f => f.y === Y && f.m === M).length;
+  check(Math.abs(partes(d) + partes(pc) - totAmbos) < 0.05, 'Fran + Cami = total de Detalle Ambos del mes (' + totAmbos + ')');
+  check(nMovs(d) === nAmbos && nMovs(pc) === nAmbos, 'cada uno ve los ' + nAmbos + ' gastos compartidos del mes');
+  const lStrk = d.pasos.find(p => p.clave === 'fijos').lineas.concat(d.pasos.find(p => p.clave === 'variables').lineas);
+  check(lStrk.every(l => Math.abs(l.movs.reduce((t, m) => t + m.parte, 0) - l.importe) < 0.05), 'cada línea suma sus gastos');
   check(pc.ingresos.esperado === 1850 && pc.pasos[0].importe === Math.max(1850, pc.ingresos.cobrado) && Math.abs(pc.pasos[5].importe + pc.pasos[6].importe - 0.33 * pc.pasos[0].importe) < 0.02, 'Cami: a cobrar hasta su esperado (1850) y ahorro 33%');
   _cache.config = null;
 }

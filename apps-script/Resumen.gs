@@ -58,10 +58,17 @@ function leerDetalle_(nombreTab) {
   const last = sh.getLastRow();
   if (last >= 2) {
     const idCol = colIdApp_(sh);
-    sh.getRange(2, 1, last - 1, Math.max(7, idCol)).getValues().forEach(f => {
+    let periodos = null; // texto del Periodo tal como se ve ("mar-25"), solo si hace falta
+    sh.getRange(2, 1, last - 1, Math.max(7, idCol)).getValues().forEach((f, n) => {
       if (!String(f[0]).trim() && !String(f[1]).trim()) return;
       let y = Number(f[5]), m = Number(f[6]);
-      if ((!y || !m) && f[3] instanceof Date) { y = f[3].getFullYear(); m = f[3].getMonth() + 1; }
+      if (!y || !m) {
+        // Filas viejas sin AÑO/MES: se toman del Periodo. Primero el texto visible (Sheets puede
+        // haber convertido "mar-25" en el 25 de marzo de otro año), después la fecha.
+        periodos = periodos || sh.getRange(2, 4, last - 1, 1).getDisplayValues();
+        const p = mesAnio_(periodos[n][0]) || (f[3] instanceof Date ? mesAnio_(f[3]) : null);
+        if (p) { y = p.y; m = p.m; }
+      }
       if (!y || !m) return;
       out.push({
         k: norm_(f[0]) + '|' + norm_(f[1]), cat: String(f[0]).trim(), sub: String(f[1]).trim(),

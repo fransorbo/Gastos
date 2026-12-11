@@ -747,10 +747,17 @@ function leerDetalle_(nombreTab) {
   const last = sh.getLastRow();
   if (last >= 2) {
     const idCol = colIdApp_(sh);
-    sh.getRange(2, 1, last - 1, Math.max(7, idCol)).getValues().forEach(f => {
+    let periodos = null; // texto del Periodo tal como se ve ("mar-25"), solo si hace falta
+    sh.getRange(2, 1, last - 1, Math.max(7, idCol)).getValues().forEach((f, n) => {
       if (!String(f[0]).trim() && !String(f[1]).trim()) return;
       let y = Number(f[5]), m = Number(f[6]);
-      if ((!y || !m) && f[3] instanceof Date) { y = f[3].getFullYear(); m = f[3].getMonth() + 1; }
+      if (!y || !m) {
+        // Filas viejas sin AÑO/MES: se toman del Periodo. Primero el texto visible (Sheets puede
+        // haber convertido "mar-25" en el 25 de marzo de otro año), después la fecha.
+        periodos = periodos || sh.getRange(2, 4, last - 1, 1).getDisplayValues();
+        const p = mesAnio_(periodos[n][0]) || (f[3] instanceof Date ? mesAnio_(f[3]) : null);
+        if (p) { y = p.y; m = p.m; }
+      }
       if (!y || !m) return;
       out.push({
         k: norm_(f[0]) + '|' + norm_(f[1]), cat: String(f[0]).trim(), sub: String(f[1]).trim(),
@@ -1114,13 +1121,18 @@ function presupuesto_(mes, usuario) {
   if (aCobrar < 5) aCobrar = 0;
   const ingresos = cobrado + aCobrar;
 
-  // ---- Gastos: tu parte de lo compartido + lo personal, por grupo y subcategoría
+  // ---- Gastos: tu parte de lo compartido + lo personal, por grupo y nombre de la app.
+  // Cada línea lleva sus gastos; los compartidos aparecen siempre (aunque tu parte sea 0 €).
   const grupos = { fijo: {}, variable: {}, gusto: {} };
-  const sumar = (grupo, k, f, campo, importe) => {
-    const et = etiquetas[k];
+  const sumar = (f, campo, parte, total) => {
+    const grupo = grupoPresupuesto_(f.sub);
+    const et = etiquetas[f.k];
+    const nombre = et ? et.nombre : f.sub;
+    const k = campo + '|' + norm_(nombre);
     const l = grupos[grupo][k] = grupos[grupo][k] ||
-      { nombre: et ? et.nombre : f.sub, icono: et ? et.icono : '', compartido: 0, personal: 0 };
-    l[campo] += importe;
+      { nombre, icono: et ? et.icono : '', de: campo, importe: 0, movs: [] };
+    l.importe += parte;
+    l.movs.push({ detalle: f.detalle || nombre, total: r2_(total), parte: r2_(parte) });
   };
   leerDetalle_(TAB.AMBOS).forEach(f => {
     if (f.y !== anio || f.m !== nMes) return;
@@ -1133,17 +1145,30 @@ function presupuesto_(mes, usuario) {
       const r = repartoPara_(et ? et.nombre : f.sub, mes + '-15');
       pct = usuario === 'Cami' ? r.cami : r.fran;
     }
-    if (pct > 0) sumar(grupoPresupuesto_(f.sub), f.k, f, 'compartido', f.importe * pct);
+    sumar(f, 'compartido', f.importe * pct, f.importe);
   });
   leerDetalle_(usuario === 'Cami' ? TAB.CAMILA : TAB.FRAN).forEach(f => {
-    if (f.y === anio && f.m === nMes) sumar(grupoPresupuesto_(f.sub), f.k, f, 'personal', f.importe);
+    if (f.y === anio && f.m === nMes) sumar(f, 'personal', f.importe, f.importe);
   });
-  const lineas = (grupo, campos) => Object.keys(grupos[grupo]).map(k => {
-    const l = grupos[grupo][k];
-    const c = campos.indexOf('compartido') >= 0 ? r2_(l.compartido) : 0;
-    const p = campos.indexOf('personal') >= 0 ? r2_(l.personal) : 0;
-    return { nombre: l.nombre, icono: l.icono, compartido: c, personal: p, importe: r2_(c + p) };
-  }).filter(l => l.importe > 0).sort((a, b) => b.importe - a.importe);
+  // Líneas de un grupo: de = 'compartido', 'personal' o ambos (fijos y variables juntan las dos)
+  const lineas = (grupo, de) => {
+    const porNombre = {};
+    Object.keys(grupos[grupo]).forEach(k => {
+      const l = grupos[grupo][k];
+      if (de.indexOf(l.de) < 0) return;
+      const o = porNombre[norm_(l.nombre)] = porNombre[norm_(l.nombre)] ||
+        { nombre: l.nombre, icono: l.icono, compartido: 0, personal: 0, movs: [] };
+      o[l.de] += l.importe;
+      l.movs.forEach(m => o.movs.push(Object.assign({ de: l.de }, m)));
+    });
+    return Object.keys(porNombre).map(k => {
+      const o = porNombre[k];
+      o.compartido = r2_(o.compartido); o.personal = r2_(o.personal);
+      o.importe = r2_(o.compartido + o.personal);
+      o.movs.sort((a, b) => b.parte - a.parte || b.total - a.total);
+      return o;
+    }).sort((a, b) => b.importe - a.importe || b.movs.length - a.movs.length);
+  };
   const total = ls => r2_(ls.reduce((s, l) => s + l.importe, 0));
 
   const fijos = lineas('fijo', ['compartido', 'personal']);

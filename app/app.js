@@ -1,7 +1,7 @@
 /* Gastos F&C — PWA para cargar gastos e ingresos en Google Sheets. */
 'use strict';
 
-const VERSION = '1.7.0';
+const VERSION = '1.7.1';
 
 /* ============================ Utilidades ============================ */
 
@@ -926,8 +926,18 @@ function pintarPpto(d, desdeCache) {
         : `<p class="mini">El resto de tu meta: ${Math.round(d.meta * 100)}% de tus ingresos = ${fmtEUR(d.meta * ing)}.</p>`;
     } else if (p.lineas.length) {
       const dos = p.clave === 'fijos' || p.clave === 'variables';
+      const celda = v => v ? fmtEUR(v) : '–';
+      // Cada gasto: su detalle, el total si es compartido y tu parte en la columna que corresponde
+      const gasto = m => {
+        const de = m.de === 'compartido' && m.total !== m.parte ? ` <i>de ${fmtEUR(m.total)}</i>` : '';
+        const v = m.parte ? fmtEUR(m.parte) : '0 €';
+        return `<tr class="mv"><td>${esc(m.detalle)}${de}</td>${dos
+          ? (m.de === 'compartido' ? `<td>${v}</td><td></td>` : `<td></td><td>${v}</td>`)
+          : `<td>${v}</td>`}</tr>`;
+      };
       det = '<table class="tmes tppto">' + (dos ? '<tr><th></th><th>Tu parte comp.</th><th>Personal</th></tr>' : '') + p.lineas.map(l =>
-        `<tr><td>${esc(l.icono || '')} ${esc(l.nombre)}</td>${dos ? `<td>${l.compartido ? fmtEUR(l.compartido) : '–'}</td><td>${l.personal ? fmtEUR(l.personal) : '–'}</td>` : `<td>${fmtEUR(l.importe)}</td>`}</tr>`).join('') + '</table>';
+        `<tr class="ln"><td>${esc(l.icono || '')} ${esc(l.nombre)}</td>${dos ? `<td>${celda(l.compartido)}</td><td>${celda(l.personal)}</td>` : `<td>${fmtEUR(l.importe)}</td>`}</tr>`
+        + (l.movs || []).map(gasto).join('')).join('') + '</table>';
     } else det = '<p class="mini">Nada este mes.</p>';
     return `<div class="row tap${abierta ? ' abierta' : ''}" data-clave="${esc(clave)}">
       <div class="top2"><span class="n"><i class="pt b-${p.tipo}"></i>${esc(p.nombre)}</span>

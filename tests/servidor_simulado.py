@@ -107,7 +107,7 @@ class H(SimpleHTTPRequestHandler):
                             'personal': t(pers, 'gastado'), 'personalPpto': t(pers, 'ppto'), 'personalAnterior': t(pers, 'anterior')}}})
         if a == 'presupuesto':
             feb = body['mes'] >= '2027-02'
-            L = lambda n, ic, c, p: {'nombre': n, 'icono': ic, 'compartido': c, 'personal': p, 'importe': round(c + p, 2)}
+            L = lambda n, ic, c, p: {'nombre': n, 'icono': ic, 'compartido': c, 'personal': p, 'importe': round(c + p, 2), 'movs': ([{'detalle': n + ' [Santander]', 'total': round(c / 0.6, 2), 'parte': c, 'de': 'compartido'}] if c else []) + ([{'detalle': n + ' personal', 'total': p, 'parte': p, 'de': 'personal'}] if p else [])}
             fij = [L('Alquiler', '🏠', 1055, 0), L('Supermercado', '🛒', 74.56, 16), L('Servicios', '💡', 108.59, 0), L('Salud', '💊', 0, 83.5)]
             var = [L('Hogar compras y mantenimiento', '🛋️', 29.59, 0), L('Uber,etc', '🚕', 0, 7.5)]
             gc = [L('Viajes', '✈️', 383.63, 0), L('Entretenimiento', '🎬', 159.82, 0)]
