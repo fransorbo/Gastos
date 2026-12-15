@@ -1,7 +1,7 @@
 /* Gastos F&C — PWA para cargar gastos e ingresos en Google Sheets. */
 'use strict';
 
-const VERSION = '1.8.3';
+const VERSION = '1.9.0';
 
 /* ============================ Utilidades ============================ */
 
@@ -138,7 +138,7 @@ const catPorNombre = n => {
   const subs = categorias().filter(c => c.mostrar !== 'grupo');
   return subs.find(c => c.categoria_app === n) || subs.find(c => c.categoria_app === ALIAS_CATEGORIAS[n]);
 };
-const iconoDe = m => m.tipo === 'Ingreso' ? '💶' : ((catPorNombre(m.categoria_app) || {}).icono || '•');
+const iconoDe = m => m.tipo === 'Movimiento' ? '🔁' : m.tipo === 'Ingreso' ? '💶' : ((catPorNombre(m.categoria_app) || {}).icono || '•');
 
 function repartoDefecto(cat, fecha) {
   if (cfg.reparto && cfg.reparto[cat]) return cfg.reparto[cat];
@@ -252,6 +252,8 @@ function nuevoForm(tipo = 'Gasto') {
     detalle: '',
     fecha: hoyStr(),
     tipo_ingreso: (cfg.tiposIngreso || [])[0] || 'Sueldo',
+    desde: LS.get('desde.' + (quien || 'x'), (quien || 'Fran') + ' Santander'),
+    hacia: '',
   };
   recalcularReparto();
 }
@@ -285,10 +287,15 @@ function marcar(contenedor, valor) {
 
 function pintarForm() {
   const ingreso = f.tipo === 'Ingreso';
+  const mov = f.tipo === 'Movimiento';
   document.body.classList.toggle('modo-ingreso', ingreso);
+  document.body.classList.toggle('modo-mov', mov);
   marcar($('#segTipo'), f.tipo);
-  $('.solo-gasto').hidden = ingreso;
+  $('.solo-gasto').hidden = ingreso || mov;
   $('.solo-ingreso').hidden = !ingreso;
+  $('.solo-mov').hidden = !mov;
+  $('#formas').hidden = mov;
+  if (mov) pintarCuentas();
   $('#importe').value = f.importe;
   // Formas de pago del perfil (+ la del movimiento que se edita, si es de otra persona)
   let formas = formasDe(quien).slice();
@@ -338,6 +345,34 @@ function pintarForm() {
   sugerencias();
 }
 
+/* ---------- Movimientos entre cuentas ---------- */
+const transf = () => (cfg && cfg.transferencias) || { cuentas: [], pares: [] };
+const destinosDe = desde => transf().cuentas.filter(c => transf().pares.includes(desde + '>' + c));
+const duenioCuenta = c => /^Fran /.test(c) ? 'Fran' : /^Cami /.test(c) ? 'Cami' : 'Compartido';
+const nombreCuenta = c => c.replace(/^(Fran|Cami) /, '');
+
+/** Botones de cuentas agrupados: primero las tuyas, después las del otro y las compartidas. */
+function botonesCuentas(cuentas, elegida) {
+  const otro = quien === 'Cami' ? 'Fran' : 'Cami';
+  return [quien || 'Fran', otro, 'Compartido'].map(g => {
+    const cs = cuentas.filter(c => duenioCuenta(c) === g);
+    if (!cs.length) return '';
+    return `<div class="cuentas-g"><span class="g">${esc(g)}</span><div class="chips">${cs.map(c =>
+      `<button type="button" class="chip${c === elegida ? ' on' : ''}" data-v="${esc(c)}">${esc(g === 'Compartido' ? c.replace(/ compartido$/, '') : nombreCuenta(c))}</button>`).join('')}</div></div>`;
+  }).join('');
+}
+
+function pintarCuentas() {
+  const origenes = transf().cuentas.filter(c => destinosDe(c).length);
+  if (!origenes.includes(f.desde)) f.desde = origenes[0] || '';
+  const destinos = destinosDe(f.desde);
+  if (!destinos.includes(f.hacia)) f.hacia = destinos.length === 1 ? destinos[0] : '';
+  $('#movDesde').innerHTML = origenes.length ? botonesCuentas(origenes, f.desde)
+    : '<p class="mini">Abrí Ajustes y tocá Actualizar para traer las cuentas.</p>';
+  $('#movHacia').innerHTML = botonesCuentas(destinos, f.hacia);
+  $('#movHacia').classList.toggle('falta', !f.hacia);
+}
+
 function pintarCuotas() {
   const activo = f.tipo === 'Gasto' && f.fijo_o_variable === 'Cuotas' && !f.id;
   $('#cuotasBox').hidden = !activo;
@@ -377,7 +412,7 @@ async function sugerencias() {
   const vistos = new Set();
   const opts = [];
   [...cola, ...recientes]
-    .filter(m => m.tipo === f.tipo && (f.tipo === 'Ingreso' || m.categoria_app === f.categoria_app) && m.detalle)
+    .filter(m => m.tipo === f.tipo && (f.tipo !== 'Gasto' || m.categoria_app === f.categoria_app) && m.detalle)
     .sort((a, b) => String(b.creado_en).localeCompare(String(a.creado_en)))
     .forEach(m => {
       const d = String(m.detalle).trim();
@@ -413,6 +448,8 @@ function enlazarForm() {
   seg('#segPagado', v => { f.pagado_por = v; });
   seg('#segRecibe', v => { f.pagado_por = v; });
   seg('#tiposIngreso', v => { f.tipo_ingreso = v; });
+  seg('#movDesde', v => { f.desde = v; });
+  seg('#movHacia', v => { f.hacia = v; });
   const elegirCat = v => {
     f.categoria_app = v;
     const c = catPorNombre(v);
@@ -470,11 +507,13 @@ async function guardar() {
   const importe = parseImporte($('#importe').value);
   if (!(importe > 0)) { toast('Pon un importe'); $('#importe').focus(); return; }
   if (f.tipo === 'Gasto' && !f.categoria_app) { toast(f.grupo ? 'Elige una subcategoría' : 'Elige una categoría'); return; }
+  if (f.tipo === 'Movimiento' && (!f.desde || !f.hacia)) { toast('Elegí desde qué cuenta y hacia cuál'); return; }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.fecha)) { toast('Fecha inválida'); return; }
   haptic();
 
   const ahora = new Date().toISOString();
   const gasto = f.tipo === 'Gasto';
+  const esMov = f.tipo === 'Movimiento';
   const comp = gasto && f.personal_o_compartido === 'Compartido';
   const mov = {
     id: f.id || uuid(),
@@ -485,13 +524,14 @@ async function guardar() {
     importe_eur: importe,
     categoria_app: gasto ? f.categoria_app : '',
     detalle: (f.detalle || '').trim(),
-    forma_pago: (!gasto && CUENTA_INGRESO[f.tipo_ingreso]) || f.forma_pago || '',
-    personal_o_compartido: gasto ? f.personal_o_compartido : 'Personal',
+    forma_pago: esMov ? f.desde : (!gasto && CUENTA_INGRESO[f.tipo_ingreso]) || f.forma_pago || '',
+    hacia: esMov ? f.hacia : '',
+    personal_o_compartido: gasto ? f.personal_o_compartido : esMov ? '' : 'Personal',
     pagado_por: f.pagado_por || quien,
     pct_fran: comp ? f.pct_fran / 100 : '',
     pct_cami: comp ? (100 - f.pct_fran) / 100 : '',
     fijo_o_variable: gasto ? f.fijo_o_variable : '',
-    tipo_ingreso: gasto ? '' : f.tipo_ingreso,
+    tipo_ingreso: gasto || esMov ? '' : f.tipo_ingreso,
     estado: 'activo',
     editado_en: ahora,
     _sync: 'pendiente',
@@ -518,6 +558,7 @@ async function guardar() {
     toast('No se pudo guardar en el móvil: ' + err.message, 4000);
     return;
   }
+  if (esMov) LS.set('desde.' + quien, mov.forma_pago);
   if (gasto) {
     LS.set('forma.' + quien, mov.forma_pago);
     LS.set('pc.' + quien, mov.personal_o_compartido);
@@ -529,7 +570,7 @@ async function guardar() {
   setTimeout(() => { btn.classList.remove('hecho'); pintarForm(); }, 700);
   toast(movs.length > 1
     ? `${movs.length} cuotas de ${fmtEUR(movs[movs.length - 1].importe_eur)} guardadas`
-    : `${gasto ? 'Gasto' : 'Ingreso'} de ${fmtEUR(importe)} guardado`);
+    : `${f.tipo} de ${fmtEUR(importe)} guardado`);
 
   nuevoForm(eraEdicion ? 'Gasto' : f.tipo);
   pintarForm();
@@ -556,6 +597,8 @@ function editar(mov) {
     detalle: mov.detalle || '',
     fecha: String(mov.fecha).slice(0, 10),
     tipo_ingreso: mov.tipo_ingreso || 'Sueldo',
+    desde: mov.tipo === 'Movimiento' ? mov.forma_pago : '',
+    hacia: mov.hacia || '',
   };
   irA('cargar');
   pintarForm();
@@ -676,18 +719,21 @@ async function renderMovs() {
   $('#movsVacio').hidden = lista.length > 0;
   $('#listaMovs').innerHTML = lista.map((m, i) => {
     const ing = m.tipo === 'Ingreso';
-    const titulo = m.detalle || (ing ? txtIngreso(m.tipo_ingreso) : m.categoria_app);
+    const esMov = m.tipo === 'Movimiento';
+    const ruta = esMov ? `${m.forma_pago} → ${m.hacia}` : '';
+    const titulo = m.detalle || (esMov ? ruta : ing ? txtIngreso(m.tipo_ingreso) : m.categoria_app);
     const partes = [fmtCorta(m.fecha)];
-    if (ing) partes.push('Ingreso · ' + txtIngreso(m.tipo_ingreso || ''), 'para ' + m.pagado_por);
+    if (esMov) partes.push(m.detalle ? 'Movimiento · ' + ruta : 'Movimiento');
+    else if (ing) partes.push('Ingreso · ' + txtIngreso(m.tipo_ingreso || ''), 'para ' + m.pagado_por);
     else partes.push(m.categoria_app, m.personal_o_compartido === 'Compartido' ? 'Compartido · pagó ' + m.pagado_por : 'Personal ' + m.pagado_por);
     partes.push('por ' + m.cargado_por);
     const st = m._sync === 'error' ? `<span class="st err">⚠️ ${esc(m._error || 'error')}</span>`
       : m._sync ? '<span class="st pend">⏳ pendiente</span>' : '<span class="st">✓</span>';
-    const dueno = !ing && m.personal_o_compartido === 'Compartido' ? 'comp' : m.pagado_por === 'Cami' ? 'cami' : 'fran';
+    const dueno = esMov ? 'mov' : !ing && m.personal_o_compartido === 'Compartido' ? 'comp' : m.pagado_por === 'Cami' ? 'cami' : 'fran';
     return `<li data-i="${i}" class="de-${dueno}">
       <span class="ico">${esc(iconoDe(m))}</span>
       <div class="main"><div class="l1">${esc(titulo)}</div><div class="l2">${esc(partes.filter(Boolean).join(' · '))}</div></div>
-      <div><div class="monto${ing ? ' ing' : ''}">${ing ? '+' : ''}${fmtEUR(m.importe_eur)}</div>${st}</div>
+      <div><div class="monto${ing ? ' ing' : esMov ? ' mov' : ''}">${ing ? '+' : ''}${fmtEUR(m.importe_eur)}</div>${st}</div>
     </li>`;
   }).join('');
 }
@@ -719,7 +765,8 @@ async function otrasCuotas(m) {
 }
 function abrirMov(m) {
   movSeleccionado = m;
-  $('#dlgMovTexto').textContent = `${m.detalle || m.categoria_app || m.tipo_ingreso} · ${fmtEUR(m.importe_eur)} · ${fmtCorta(m.fecha)}`;
+  const nombre = m.detalle || (m.tipo === 'Movimiento' ? m.forma_pago + ' → ' + m.hacia : m.categoria_app || m.tipo_ingreso);
+  $('#dlgMovTexto').textContent = `${nombre} · ${fmtEUR(m.importe_eur)} · ${fmtCorta(m.fecha)}`;
   $('#dlgMov').showModal();
 }
 

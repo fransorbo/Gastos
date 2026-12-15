@@ -31,6 +31,7 @@
         <div class="seg seg-tipo" id="segTipo">
           <button type="button" data-v="Gasto" class="on">Gasto</button>
           <button type="button" data-v="Ingreso">Ingreso</button>
+          <button type="button" data-v="Movimiento">Movimiento</button>
         </div>
 
         <div id="editando" class="editando" hidden>
@@ -94,6 +95,15 @@
             <button type="button" data-v="Fran">Fran</button>
             <button type="button" data-v="Cami">Cami</button>
           </div>
+        </div>
+
+        <!-- Solo movimiento entre cuentas -->
+        <div class="solo-mov" hidden>
+          <span class="mini">Desde</span>
+          <div class="cuentas" id="movDesde"></div>
+          <span class="mini">Hacia</span>
+          <div class="cuentas" id="movHacia"></div>
+          <p class="mini">No cuenta como gasto ni ingreso: solo queda anotado.</p>
         </div>
 
         <div class="fila2 fila-detalle">

@@ -346,4 +346,31 @@ print('\n# Patrimonio');
   check(!JSON.parse(doPost({ postData: { contents: JSON.stringify({ token, action: 'patrimonio', mes: pas, usuario: 'Otro' }) } }).s).ok, 'usuario inválido rechazado');
 })();
 
+print('\n# Movimientos entre cuentas');
+(function () {
+  const mov = ss.getSheetByName('Movimientos');
+  const nDet = () => TABS_DESTINO.reduce((t, n) => t + hoja_(n).getLastRow(), 0);
+  const antes = nDet();
+  const hoyK = Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
+  const ppAntes = presupuesto_(hoyK, 'Ambos');
+  const r = post({ token, action: 'sync', items: [
+    { id: 'tr1', cargado_por: 'Cami', tipo: 'Movimiento', fecha: hoyK + '-03', importe_eur: 300, forma_pago: 'Cami Cash', hacia: 'Cash compartido', detalle: 'aporte' },
+    { id: 'tr2', cargado_por: 'Fran', tipo: 'Movimiento', fecha: hoyK + '-03', importe_eur: 50, forma_pago: 'Fran Santander', hacia: 'Fran USD cash' },
+    { id: 'tr3', cargado_por: 'Fran', tipo: 'Movimiento', fecha: hoyK + '-03', importe_eur: 50, forma_pago: 'Sabadell', hacia: 'Sabadell' },
+  ] });
+  check(r.ok && r.data[0].ok && r.data[0].destino === '', 'movimiento Cami Cash → Cash compartido guardado, sin copia en Detalle');
+  check(!r.data[1].ok && /no permitido/.test(r.data[1].error) && !r.data[2].ok, 'combinaciones no permitidas rechazadas');
+  check(String(mov.getRange(1, MOV_COLS.indexOf('hacia') + 1).getValue()) === 'hacia', 'encabezado "hacia" agregado al final de Movimientos');
+  const l = post({ token, action: 'list', limite: 200 }).data.find(o => o.id === 'tr1');
+  check(l && l.tipo === 'Movimiento' && l.forma_pago === 'Cami Cash' && l.hacia === 'Cash compartido' && l.pagado_por === 'Cami', 'la lista devuelve desde y hacia');
+  check(nDet() === antes, 'no agrega filas a Detalle Ambos / Camila / Gastos Fran');
+  _cache.config = null;
+  const pp = presupuesto_(hoyK, 'Ambos');
+  check(pp.pasos[0].importe === ppAntes.pasos[0].importe && pp.disponible === ppAntes.disponible, 'no cambia el presupuesto (ni ingreso ni gasto)');
+  check(PARES_TRANSF.length === 46 && PARES_TRANSF.every(p => p.split('>').every(c => CUENTAS_TRANSF.indexOf(c) >= 0)), '46 combinaciones, todas con cuentas conocidas');
+  check(post({ token, action: 'bootstrap' }).data.transferencias.pares.length === 46, 'bootstrap manda cuentas y combinaciones');
+  const b = post({ token, action: 'sync', items: [{ id: 'tr1', estado: 'borrado', editado_en: '2099-01-01T00:00:00Z' }] });
+  check(b.data[0].ok && b.data[0].estado === 'borrado', 'se puede borrar');
+})();
+
 print('\nTODO OK');

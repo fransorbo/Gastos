@@ -34,7 +34,40 @@ const MOV_COLS = [
   'categoria_app', 'categoria_excel', 'subcategoria_excel', 'detalle',
   'forma_pago', 'personal_o_compartido', 'pagado_por', 'pct_fran', 'pct_cami',
   'fijo_o_variable', 'tipo_ingreso', 'destino', 'estado', 'editado_en',
+  'hacia',   // solo para tipo Movimiento (transferencia entre cuentas): forma_pago = desde, hacia = destino
 ];
+
+/* ---------- Movimientos entre cuentas (transferencias) ---------- */
+// Cuentas y combinaciones permitidas "Desde>Hacia" (las elegidas por Fran el 15-12-2026).
+// No son gasto ni ingreso: quedan solo en la tab Movimientos.
+const CUENTAS_TRANSF = [
+  'Fran Santander', 'Fran Revolut', 'Fran Cash', 'Fran Trade Republic',
+  'Cami Santander', 'Cami Revolut', 'Cami Cash', 'Cami MyInvestor',
+  'Sabadell', 'Revolut compartido', 'Cash compartido',
+];
+const PARES_TRANSF = (function () {
+  const ida = (a, b) => [a + '>' + b];
+  const ambas = (a, b) => [a + '>' + b, b + '>' + a];
+  return [].concat(
+    // A. Personal → compartido
+    ida('Fran Santander', 'Sabadell'), ida('Fran Revolut', 'Sabadell'), ida('Fran Cash', 'Cash compartido'), ida('Fran Cash', 'Sabadell'),
+    ida('Cami Santander', 'Sabadell'), ida('Cami Revolut', 'Sabadell'), ida('Cami Cash', 'Cash compartido'), ida('Cami Cash', 'Sabadell'),
+    ida('Fran Santander', 'Revolut compartido'), ida('Fran Revolut', 'Revolut compartido'),
+    ida('Cami Santander', 'Revolut compartido'), ida('Cami Revolut', 'Revolut compartido'),
+    // B. Compartido → personal
+    ida('Sabadell', 'Fran Santander'), ida('Sabadell', 'Fran Revolut'), ida('Sabadell', 'Cami Santander'), ida('Sabadell', 'Cami Revolut'),
+    ida('Cash compartido', 'Fran Cash'), ida('Cash compartido', 'Cami Cash'),
+    ida('Revolut compartido', 'Fran Santander'), ida('Revolut compartido', 'Fran Revolut'),
+    ida('Revolut compartido', 'Cami Santander'), ida('Revolut compartido', 'Cami Revolut'),
+    // C. Dentro de lo compartido
+    ambas('Sabadell', 'Cash compartido'), ambas('Sabadell', 'Revolut compartido'), ambas('Revolut compartido', 'Cash compartido'),
+    // D. Entre Fran y Cami
+    ambas('Fran Santander', 'Cami Santander'), ambas('Fran Revolut', 'Cami Revolut'), ambas('Fran Cash', 'Cami Cash'),
+    // E. Entre las cuentas de cada uno
+    ambas('Fran Santander', 'Fran Cash'), ambas('Fran Santander', 'Fran Revolut'), ambas('Fran Santander', 'Fran Trade Republic'),
+    ambas('Cami Santander', 'Cami Cash'), ambas('Cami Santander', 'Cami Revolut'), ambas('Cami Santander', 'Cami MyInvestor')
+  );
+})();
 
 const FIJOS_COLS = [
   'activo', 'descripcion', 'importe', 'categoria_app', 'personal_o_compartido',
@@ -429,6 +462,7 @@ function bootstrap_() {
     reparto: cfg.reparto,
     pctIngresos: leerPctIngresos_(),
     tiposIngreso: tipos,
+    transferencias: { cuentas: CUENTAS_TRANSF, pares: PARES_TRANSF },
     servidor: fmtFechaHora_(new Date()),
   };
 }
@@ -470,6 +504,7 @@ function guardarMovimiento_(it) {
   }
   const id = it.id.trim();
   const sh = hoja_(TAB.MOVIMIENTOS);
+  asegurarEncabezadosMov_(sh);
   const fila = buscarFila_(sh, id, 1);
   const previo = fila > 0 ? filaAObjeto_(sh.getRange(fila, 1, 1, MOV_COLS.length).getValues()[0]) : null;
   const ahora = new Date().toISOString();
@@ -508,7 +543,7 @@ function guardarMovimiento_(it) {
 /** Valida y completa un movimiento recibido de la app. */
 function normalizar_(it, ahora) {
   const personas = ['Fran', 'Cami'];
-  const tipo = it.tipo === 'Ingreso' ? 'Ingreso' : 'Gasto';
+  const tipo = ['Ingreso', 'Movimiento'].indexOf(it.tipo) >= 0 ? it.tipo : 'Gasto';
   const importe = Math.round(num_(it.importe_eur) * 100) / 100;
   if (!(importe > 0)) throw new Error('Importe inválido');
   const fecha = fmtFecha_(parseFecha_(it.fecha));
@@ -522,8 +557,17 @@ function normalizar_(it, ahora) {
     forma_pago: String(it.forma_pago || '').trim(),
     personal_o_compartido: '', pagado_por: '', pct_fran: '', pct_cami: '',
     fijo_o_variable: '', tipo_ingreso: '', destino: '', estado: 'activo',
-    editado_en: it.editado_en || ahora,
+    editado_en: it.editado_en || ahora, hacia: '',
   };
+
+  if (tipo === 'Movimiento') {
+    const desde = String(it.forma_pago || '').trim(), hacia = String(it.hacia || '').trim();
+    if (PARES_TRANSF.indexOf(desde + '>' + hacia) < 0) throw new Error('Movimiento no permitido: ' + desde + ' → ' + hacia);
+    rec.forma_pago = desde;
+    rec.hacia = hacia;
+    rec.pagado_por = cargado === 'Auto' ? 'Fran' : cargado;
+    return rec;
+  }
 
   if (tipo === 'Ingreso') {
     rec.tipo_ingreso = String(it.tipo_ingreso || 'Sueldo').trim();
@@ -662,6 +706,17 @@ function buscarFilas_(sh, valor, col) {
 function buscarFila_(sh, valor, col) {
   const f = buscarFilas_(sh, valor, col);
   return f.length ? f[0] : -1;
+}
+
+/** Agrega al final de la fila 1 los encabezados nuevos de MOV_COLS que falten (ej. 'hacia'). */
+function asegurarEncabezadosMov_(sh) {
+  if (_cache.movHeadOk) return;
+  const head = sh.getRange(1, 1, 1, MOV_COLS.length).getValues()[0];
+  MOV_COLS.forEach((c, i) => {
+    if (String(head[i]).trim() === '') sh.getRange(1, i + 1).setValue(c);
+    else if (String(head[i]).trim() !== c) throw new Error('Encabezado inesperado en Movimientos, columna ' + (i + 1) + ': ' + head[i]);
+  });
+  _cache.movHeadOk = true;
 }
 
 function filaAObjeto_(fila) {
@@ -1634,7 +1689,8 @@ function nuevaTab_(ss, nombre, headers, log) {
 function crearMovimientos_(log) {
   const sh = nuevaTab_(ssCompartido_(), TAB.MOVIMIENTOS, MOV_COLS, log);
   if (!sh) {
-    // Ya existía (p. ej. creada a mano o en una ejecución anterior): comprobar encabezados.
+    // Ya existía (p. ej. creada a mano o en una ejecución anterior): completar y comprobar encabezados.
+    asegurarEncabezadosMov_(hoja_(TAB.MOVIMIENTOS));
     const head = hoja_(TAB.MOVIMIENTOS).getRange(1, 1, 1, MOV_COLS.length).getValues()[0].map(h => String(h).trim());
     if (head.join('|') !== MOV_COLS.join('|')) {
       throw new Error('La tab Movimientos existe pero sus encabezados no coinciden con: ' + MOV_COLS.join(', '));

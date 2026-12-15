@@ -62,7 +62,8 @@ function nuevaTab_(ss, nombre, headers, log) {
 function crearMovimientos_(log) {
   const sh = nuevaTab_(ssCompartido_(), TAB.MOVIMIENTOS, MOV_COLS, log);
   if (!sh) {
-    // Ya existía (p. ej. creada a mano o en una ejecución anterior): comprobar encabezados.
+    // Ya existía (p. ej. creada a mano o en una ejecución anterior): completar y comprobar encabezados.
+    asegurarEncabezadosMov_(hoja_(TAB.MOVIMIENTOS));
     const head = hoja_(TAB.MOVIMIENTOS).getRange(1, 1, 1, MOV_COLS.length).getValues()[0].map(h => String(h).trim());
     if (head.join('|') !== MOV_COLS.join('|')) {
       throw new Error('La tab Movimientos existe pero sus encabezados no coinciden con: ' + MOV_COLS.join(', '));

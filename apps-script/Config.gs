@@ -27,7 +27,40 @@ const MOV_COLS = [
   'categoria_app', 'categoria_excel', 'subcategoria_excel', 'detalle',
   'forma_pago', 'personal_o_compartido', 'pagado_por', 'pct_fran', 'pct_cami',
   'fijo_o_variable', 'tipo_ingreso', 'destino', 'estado', 'editado_en',
+  'hacia',   // solo para tipo Movimiento (transferencia entre cuentas): forma_pago = desde, hacia = destino
 ];
+
+/* ---------- Movimientos entre cuentas (transferencias) ---------- */
+// Cuentas y combinaciones permitidas "Desde>Hacia" (las elegidas por Fran el 15-12-2026).
+// No son gasto ni ingreso: quedan solo en la tab Movimientos.
+const CUENTAS_TRANSF = [
+  'Fran Santander', 'Fran Revolut', 'Fran Cash', 'Fran Trade Republic',
+  'Cami Santander', 'Cami Revolut', 'Cami Cash', 'Cami MyInvestor',
+  'Sabadell', 'Revolut compartido', 'Cash compartido',
+];
+const PARES_TRANSF = (function () {
+  const ida = (a, b) => [a + '>' + b];
+  const ambas = (a, b) => [a + '>' + b, b + '>' + a];
+  return [].concat(
+    // A. Personal → compartido
+    ida('Fran Santander', 'Sabadell'), ida('Fran Revolut', 'Sabadell'), ida('Fran Cash', 'Cash compartido'), ida('Fran Cash', 'Sabadell'),
+    ida('Cami Santander', 'Sabadell'), ida('Cami Revolut', 'Sabadell'), ida('Cami Cash', 'Cash compartido'), ida('Cami Cash', 'Sabadell'),
+    ida('Fran Santander', 'Revolut compartido'), ida('Fran Revolut', 'Revolut compartido'),
+    ida('Cami Santander', 'Revolut compartido'), ida('Cami Revolut', 'Revolut compartido'),
+    // B. Compartido → personal
+    ida('Sabadell', 'Fran Santander'), ida('Sabadell', 'Fran Revolut'), ida('Sabadell', 'Cami Santander'), ida('Sabadell', 'Cami Revolut'),
+    ida('Cash compartido', 'Fran Cash'), ida('Cash compartido', 'Cami Cash'),
+    ida('Revolut compartido', 'Fran Santander'), ida('Revolut compartido', 'Fran Revolut'),
+    ida('Revolut compartido', 'Cami Santander'), ida('Revolut compartido', 'Cami Revolut'),
+    // C. Dentro de lo compartido
+    ambas('Sabadell', 'Cash compartido'), ambas('Sabadell', 'Revolut compartido'), ambas('Revolut compartido', 'Cash compartido'),
+    // D. Entre Fran y Cami
+    ambas('Fran Santander', 'Cami Santander'), ambas('Fran Revolut', 'Cami Revolut'), ambas('Fran Cash', 'Cami Cash'),
+    // E. Entre las cuentas de cada uno
+    ambas('Fran Santander', 'Fran Cash'), ambas('Fran Santander', 'Fran Revolut'), ambas('Fran Santander', 'Fran Trade Republic'),
+    ambas('Cami Santander', 'Cami Cash'), ambas('Cami Santander', 'Cami Revolut'), ambas('Cami Santander', 'Cami MyInvestor')
+  );
+})();
 
 const FIJOS_COLS = [
   'activo', 'descripcion', 'importe', 'categoria_app', 'personal_o_compartido',

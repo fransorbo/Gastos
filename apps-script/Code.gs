@@ -282,6 +282,7 @@ function bootstrap_() {
     reparto: cfg.reparto,
     pctIngresos: leerPctIngresos_(),
     tiposIngreso: tipos,
+    transferencias: { cuentas: CUENTAS_TRANSF, pares: PARES_TRANSF },
     servidor: fmtFechaHora_(new Date()),
   };
 }

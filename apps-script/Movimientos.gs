@@ -33,6 +33,7 @@ function guardarMovimiento_(it) {
   }
   const id = it.id.trim();
   const sh = hoja_(TAB.MOVIMIENTOS);
+  asegurarEncabezadosMov_(sh);
   const fila = buscarFila_(sh, id, 1);
   const previo = fila > 0 ? filaAObjeto_(sh.getRange(fila, 1, 1, MOV_COLS.length).getValues()[0]) : null;
   const ahora = new Date().toISOString();
@@ -71,7 +72,7 @@ function guardarMovimiento_(it) {
 /** Valida y completa un movimiento recibido de la app. */
 function normalizar_(it, ahora) {
   const personas = ['Fran', 'Cami'];
-  const tipo = it.tipo === 'Ingreso' ? 'Ingreso' : 'Gasto';
+  const tipo = ['Ingreso', 'Movimiento'].indexOf(it.tipo) >= 0 ? it.tipo : 'Gasto';
   const importe = Math.round(num_(it.importe_eur) * 100) / 100;
   if (!(importe > 0)) throw new Error('Importe inválido');
   const fecha = fmtFecha_(parseFecha_(it.fecha));
@@ -85,8 +86,17 @@ function normalizar_(it, ahora) {
     forma_pago: String(it.forma_pago || '').trim(),
     personal_o_compartido: '', pagado_por: '', pct_fran: '', pct_cami: '',
     fijo_o_variable: '', tipo_ingreso: '', destino: '', estado: 'activo',
-    editado_en: it.editado_en || ahora,
+    editado_en: it.editado_en || ahora, hacia: '',
   };
+
+  if (tipo === 'Movimiento') {
+    const desde = String(it.forma_pago || '').trim(), hacia = String(it.hacia || '').trim();
+    if (PARES_TRANSF.indexOf(desde + '>' + hacia) < 0) throw new Error('Movimiento no permitido: ' + desde + ' → ' + hacia);
+    rec.forma_pago = desde;
+    rec.hacia = hacia;
+    rec.pagado_por = cargado === 'Auto' ? 'Fran' : cargado;
+    return rec;
+  }
 
   if (tipo === 'Ingreso') {
     rec.tipo_ingreso = String(it.tipo_ingreso || 'Sueldo').trim();
@@ -225,6 +235,17 @@ function buscarFilas_(sh, valor, col) {
 function buscarFila_(sh, valor, col) {
   const f = buscarFilas_(sh, valor, col);
   return f.length ? f[0] : -1;
+}
+
+/** Agrega al final de la fila 1 los encabezados nuevos de MOV_COLS que falten (ej. 'hacia'). */
+function asegurarEncabezadosMov_(sh) {
+  if (_cache.movHeadOk) return;
+  const head = sh.getRange(1, 1, 1, MOV_COLS.length).getValues()[0];
+  MOV_COLS.forEach((c, i) => {
+    if (String(head[i]).trim() === '') sh.getRange(1, i + 1).setValue(c);
+    else if (String(head[i]).trim() !== c) throw new Error('Encabezado inesperado en Movimientos, columna ' + (i + 1) + ': ' + head[i]);
+  });
+  _cache.movHeadOk = true;
 }
 
 function filaAObjeto_(fila) {

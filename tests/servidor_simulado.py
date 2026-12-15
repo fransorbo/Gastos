@@ -5,6 +5,18 @@ import json, sys, os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
 
+# Cuentas y combinaciones de Movimiento (copia de Config.gs)
+def _transf():
+    FS, FR, FC, FT = 'Fran Santander', 'Fran Revolut', 'Fran Cash', 'Fran Trade Republic'
+    CS, CR, CC, CM = 'Cami Santander', 'Cami Revolut', 'Cami Cash', 'Cami MyInvestor'
+    SB, RC, KC = 'Sabadell', 'Revolut compartido', 'Cash compartido'
+    ida = [(FS, SB), (FR, SB), (FC, KC), (FC, SB), (CS, SB), (CR, SB), (CC, KC), (CC, SB), (FS, RC), (FR, RC), (CS, RC), (CR, RC),
+           (SB, FS), (SB, FR), (SB, CS), (SB, CR), (KC, FC), (KC, CC), (RC, FS), (RC, FR), (RC, CS), (RC, CR)]
+    ambas = [(SB, KC), (SB, RC), (RC, KC), (FS, CS), (FR, CR), (FC, CC), (FS, FC), (FS, FR), (FS, FT), (CS, CC), (CS, CR), (CS, CM)]
+    pares = [a + '>' + b for a, b in ida] + [x for a, b in ambas for x in (a + '>' + b, b + '>' + a)]
+    return {'cuentas': [FS, FR, FC, FT, CS, CR, CC, CM, SB, RC, KC], 'pares': pares}
+TRANSF = _transf()
+
 APP_DIR = sys.argv[1]
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8765
 TOKEN = 'tok123'
@@ -51,7 +63,8 @@ class H(SimpleHTTPRequestHandler):
                 'formasPagoPorPersona': {'Fran': ['Santander', 'Revolut', 'Cash', 'Sabadell', 'Monedas'], 'Cami': ['Santander', 'Sabadell', 'Cash', 'Revolut']},
                 'reparto': {'Alquiler': {'fran': 1, 'cami': 0}, 'Servicios de Casa': {'fran': 1, 'cami': 0}},
                 'pctIngresos': {'2026-10': {'fran': 0.6, 'cami': 0.4}},
-                'tiposIngreso': ['Sueldo', 'Paro', 'Extra-freelance', 'Reembolso-devolución', 'Intereses', 'Bizum']}})
+                'tiposIngreso': ['Sueldo', 'Paro', 'Extra-freelance', 'Reembolso-devolución', 'Intereses', 'Bizum'],
+                'transferencias': TRANSF}})
         if a == 'sync':
             out = []
             for it in body['items']:
