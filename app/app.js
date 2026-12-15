@@ -1,7 +1,7 @@
 /* Gastos F&C — PWA para cargar gastos e ingresos en Google Sheets. */
 'use strict';
 
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 
 /* ============================ Utilidades ============================ */
 
@@ -13,8 +13,9 @@ const LS = {
   set(k, v) { try { localStorage.setItem('gfc.' + k, JSON.stringify(v)); } catch (e) { /* sin almacenamiento */ } },
 };
 
-const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
-const fmtEUR = n => eur.format(Number(n) || 0);
+// Todas las cifras sin decimales y con punto de miles (1.234 €)
+const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 0, useGrouping: 'always' });
+const fmtEUR = n => eur.format(Math.round(Number(n) || 0) || 0);
 
 function hoyStr() {
   const d = new Date();
@@ -732,7 +733,7 @@ const nombreMes = ym => {
 
 /** "+12,30 € (+15%)" con clase: más gasto = sube (rojo), menos = baja (verde). */
 function difHTML(act, ant) {
-  const d = Math.round((act - ant) * 100) / 100;
+  const d = Math.round(act) - Math.round(ant);
   if (!d) return '<span class="dif">igual</span>';
   const pct = ant > 0 ? ` (${d > 0 ? '+' : ''}${Math.round(d / ant * 100)}%)` : '';
   return `<span class="dif ${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '+' : '−'}${fmtEUR(Math.abs(d))}${pct}</span>`;
@@ -887,7 +888,7 @@ async function cargarPpto() {
   }
 }
 
-const eur0 = n => Math.round(n).toLocaleString('es-ES');
+const eur0 = n => Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' });
 
 /** Gráfico de cascada en SVG: ingresos, cada resta y lo disponible. */
 function cascadaSVG(pasos, disponible) {
@@ -1004,8 +1005,9 @@ async function cargarPatr() {
 
 function varPct(v, etiqueta) {
   if (v === null || v === undefined) return `<span class="var">${etiqueta} —</span>`;
-  const s = (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + '%';
-  return `<span class="var ${v > 0 ? 'sube' : v < 0 ? 'baja' : ''}">${etiqueta} <b>${s}</b></span>`;
+  const r = Math.round(v * 100);
+  const s = (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r) + '%';
+  return `<span class="var ${r > 0 ? 'sube' : r < 0 ? 'baja' : ''}">${etiqueta} <b>${s}</b></span>`;
 }
 
 const numInput = v => v === null || v === undefined ? '' : String(v).replace('.', ',');
