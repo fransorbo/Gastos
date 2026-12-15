@@ -54,7 +54,10 @@ function pctUsuarioMes_(mes, usuario) {
 function presupuesto_(mes, usuario) {
   const hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
   mes = /^\d{4}-\d{2}$/.test(String(mes || '')) ? mes : hoy;
-  usuario = usuario === 'Cami' ? 'Cami' : 'Fran';
+  // 'Ambos' = vista compartida: ingresos de los dos, lo compartido completo y los gastos personales de los dos
+  usuario = usuario === 'Cami' || usuario === 'Ambos' ? usuario : 'Fran';
+  const ambos = usuario === 'Ambos';
+  const personas = ambos ? ['Fran', 'Cami'] : [usuario];
   const anio = Number(mes.slice(0, 4)), nMes = Number(mes.slice(5, 7));
   const par = leerConfig_().parametros;
   const etiquetas = etiquetas_();
@@ -64,22 +67,30 @@ function presupuesto_(mes, usuario) {
   const porTipo = {};
   let cobrado = 0;
   filasMov.forEach(o => {
-    if (o.tipo !== 'Ingreso' || o.estado === 'borrado' || o.pagado_por !== usuario) return;
+    if (o.tipo !== 'Ingreso' || o.estado === 'borrado' || personas.indexOf(o.pagado_por) < 0) return;
     if (String(o.fecha).slice(0, 7) !== mes) return;
     const imp = num_(o.importe_eur);
     cobrado += imp;
-    const t = String(o.tipo_ingreso || 'Ingreso');
+    const t = (ambos ? o.pagado_por + ' · ' : '') + String(o.tipo_ingreso || 'Ingreso');
     porTipo[t] = (porTipo[t] || 0) + imp;
   });
-  const esperado = valorDesde_(par['ingreso_esperado_' + usuario], mes);
-  let aCobrar = esperado - cobrado;
-  if (aCobrar < 5) aCobrar = 0;
+  // Lo que falta cobrar se calcula por persona (si uno cobró de más no tapa lo que le falta al otro)
+  let esperado = 0, aCobrar = 0;
+  personas.forEach(u => {
+    const esp = valorDesde_(par['ingreso_esperado_' + u], mes);
+    let cob = 0;
+    filasMov.forEach(o => {
+      if (o.tipo === 'Ingreso' && o.estado !== 'borrado' && o.pagado_por === u && String(o.fecha).slice(0, 7) === mes) cob += num_(o.importe_eur);
+    });
+    esperado += esp;
+    if (esp - cob >= 5) aCobrar += esp - cob;
+  });
   const ingresos = cobrado + aCobrar;
 
   // ---- Gastos: tu parte de lo compartido + lo personal, por grupo y nombre de la app.
   // Cada línea lleva sus gastos; los compartidos aparecen siempre (aunque tu parte sea 0 €).
   const grupos = { fijo: {}, variable: {}, gusto: {} };
-  const sumar = (f, campo, parte, total) => {
+  const sumar = (f, campo, parte, total, quien) => {
     const grupo = grupoPresupuesto_(f.sub);
     const et = etiquetas[f.k];
     const nombre = et ? et.nombre : f.sub;
@@ -87,13 +98,14 @@ function presupuesto_(mes, usuario) {
     const l = grupos[grupo][k] = grupos[grupo][k] ||
       { nombre, icono: et ? et.icono : '', de: campo, importe: 0, movs: [] };
     l.importe += parte;
-    l.movs.push({ detalle: f.detalle || nombre, total: r2_(total), parte: r2_(parte) });
+    l.movs.push({ detalle: (f.detalle || nombre) + (quien ? ' (' + quien + ')' : ''), total: r2_(total), parte: r2_(parte) });
   };
   leerDetalle_(TAB.AMBOS).forEach(f => {
     if (f.y !== anio || f.m !== nMes) return;
     const mv = f.id ? movs[f.id] : null;
     let pct;
-    if (mv && String(mv.pct_fran) !== '' && String(mv.pct_cami) !== '') {
+    if (ambos) pct = 1;
+    else if (mv && String(mv.pct_fran) !== '' && String(mv.pct_cami) !== '') {
       pct = num_(usuario === 'Cami' ? mv.pct_cami : mv.pct_fran);
     } else {
       const et = etiquetas[f.k];
@@ -102,9 +114,9 @@ function presupuesto_(mes, usuario) {
     }
     sumar(f, 'compartido', f.importe * pct, f.importe);
   });
-  leerDetalle_(usuario === 'Cami' ? TAB.CAMILA : TAB.FRAN).forEach(f => {
-    if (f.y === anio && f.m === nMes) sumar(f, 'personal', f.importe, f.importe);
-  });
+  personas.forEach(u => leerDetalle_(u === 'Cami' ? TAB.CAMILA : TAB.FRAN).forEach(f => {
+    if (f.y === anio && f.m === nMes) sumar(f, 'personal', f.importe, f.importe, ambos ? u : '');
+  }));
   // Líneas de un grupo: de = 'compartido', 'personal' o ambos (fijos y variables juntan las dos)
   const lineas = (grupo, de) => {
     const porNombre = {};
@@ -133,7 +145,7 @@ function presupuesto_(mes, usuario) {
 
   // ---- Ahorro (meta % de tus ingresos): la parte "compartida" es la meta sobre tu aporte a la cuenta común
   const meta = valorDesde_(par.ahorro_meta, mes);
-  const pct = pctUsuarioMes_(mes, usuario);
+  const pct = ambos ? 1 : pctUsuarioMes_(mes, usuario);
   const aporte = (num_(par.aporte_cuenta_comun) || 1800) * pct;
   const ahorroTotal = r2_(meta * ingresos);
   const ahorroComp = r2_(Math.min(ahorroTotal, meta * aporte));

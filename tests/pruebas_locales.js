@@ -246,6 +246,16 @@ check(post({ token, action: 'sync', items: [{ id: 'vj3', cargado_por: 'Cami', ti
   const lStrk = d.pasos.find(p => p.clave === 'fijos').lineas.concat(d.pasos.find(p => p.clave === 'variables').lineas);
   check(lStrk.every(l => Math.abs(l.movs.reduce((t, m) => t + m.parte, 0) - l.importe) < 0.05), 'cada línea suma sus gastos');
   check(pc.ingresos.esperado === 1850 && pc.pasos[0].importe === Math.max(1850, pc.ingresos.cobrado) && Math.abs(pc.pasos[5].importe + pc.pasos[6].importe - 0.33 * pc.pasos[0].importe) < 0.02, 'Cami: a cobrar hasta su esperado (1850) y ahorro 33%');
+  // Vista compartida (Ambos): suma a los dos
+  const pa = post({ token, action: 'presupuesto', mes: key, usuario: 'Ambos' }).data;
+  print('  ambos: ' + JSON.stringify(pa.pasos.map(p => [p.clave, p.importe])) + ' disponible ' + pa.disponible);
+  check(pa.usuario === 'Ambos' && Math.abs(pa.pasos[0].importe - d.pasos[0].importe - pc.pasos[0].importe) < 0.02, 'Ambos: ingresos = los de Fran + los de Cami');
+  check(Math.abs(partes(pa) - totAmbos) < 0.05 && nMovs(pa) === nAmbos, 'Ambos: lo compartido completo, cada gasto una vez');
+  const pers = dd => dd.pasos.slice(1, 5).reduce((s, p) => s + p.lineas.reduce((t, l) => t + l.personal, 0), 0);
+  check(Math.abs(pers(pa) - pers(d) - pers(pc)) < 0.05, 'Ambos: personales de los dos');
+  check(pa.pasos[0].lineas.every(l => /^(Fran|Cami) · /.test(l.nombre) || l.estimado), 'Ambos: cada ingreso dice de quién es');
+  const resA = pa.pasos.slice(1).reduce((s, p) => s + p.importe, 0);
+  check(Math.abs(pa.disponible - (pa.pasos[0].importe - resA)) < 0.02, 'Ambos: disponible = ingresos − todo lo demás');
   _cache.config = null;
 }
 post({ token, action: 'sync', items: ['vj1', 'vj2', 'vj3'].map(id => ({ id, estado: 'borrado', editado_en: '2099-01-01T00:00:00Z' })) });

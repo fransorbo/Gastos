@@ -1,7 +1,7 @@
 /* Gastos F&C — PWA para cargar gastos e ingresos en Google Sheets. */
 'use strict';
 
-const VERSION = '1.8.2';
+const VERSION = '1.8.3';
 
 /* ============================ Utilidades ============================ */
 
@@ -931,6 +931,7 @@ function pintarPpto(d, desdeCache) {
   const ing = d.pasos[0].importe || 0;
   const pct = v => ing > 0 ? Math.round(v / ing * 100) + '%' : '';
   const disp = d.disponible;
+  const ambos = d.usuario === 'Ambos';
   const notas = [];
   if (d.ingresos.aCobrar > 0) notas.push(`Incluye ${fmtEUR(d.ingresos.aCobrar)} a cobrar (estimado).`);
   if (!d.meta) notas.push('Sin meta de ahorro este mes: lo que te queda es tu ahorro.');
@@ -943,8 +944,9 @@ function pintarPpto(d, desdeCache) {
         `<tr><td>${esc(l.nombre)}</td><td>${fmtEUR(l.importe)}</td></tr>`).join('') + '</table>' : '<p class="mini">Sin ingresos cargados este mes.</p>';
     } else if (p.tipo === 'aho') {
       det = p.clave === 'ahorroC'
-        ? `<p class="mini">${Math.round(d.meta * 100)}% de tu aporte a lo compartido (${fmtEUR(d.aporte)}, tu ${Math.round(d.pct * 100)}%).</p>`
-        : `<p class="mini">El resto de tu meta: ${Math.round(d.meta * 100)}% de tus ingresos = ${fmtEUR(d.meta * ing)}.</p>`;
+        ? (ambos ? `<p class="mini">${Math.round(d.meta * 100)}% del aporte de los dos a la cuenta común (${fmtEUR(d.aporte)}).</p>`
+          : `<p class="mini">${Math.round(d.meta * 100)}% de tu aporte a lo compartido (${fmtEUR(d.aporte)}, tu ${Math.round(d.pct * 100)}%).</p>`)
+        : `<p class="mini">El resto de la meta: ${Math.round(d.meta * 100)}% de ${ambos ? 'los ingresos de los dos' : 'tus ingresos'} = ${fmtEUR(d.meta * ing)}.</p>`;
     } else if (p.lineas.length) {
       const dos = p.clave === 'fijos' || p.clave === 'variables';
       const celda = v => v ? fmtEUR(v) : '–';
@@ -956,7 +958,7 @@ function pintarPpto(d, desdeCache) {
           ? (m.de === 'compartido' ? `<td>${v}</td><td></td>` : `<td></td><td>${v}</td>`)
           : `<td>${v}</td>`}</tr>`;
       };
-      det = '<table class="tmes tppto">' + (dos ? '<tr><th></th><th>Tu parte comp.</th><th>Personal</th></tr>' : '') + p.lineas.map(l =>
+      det = '<table class="tmes tppto">' + (dos ? `<tr><th></th><th>${ambos ? 'Compartido' : 'Tu parte comp.'}</th><th>Personal</th></tr>` : '') + p.lineas.map(l =>
         `<tr class="ln"><td>${esc(l.icono || '')} ${esc(l.nombre)}</td>${dos ? `<td>${celda(l.compartido)}</td><td>${celda(l.personal)}</td>` : `<td>${fmtEUR(l.importe)}</td>`}</tr>`
         + (l.movs || []).map(gasto).join('')).join('') + '</table>';
     } else det = '<p class="mini">Nada este mes.</p>';
@@ -967,7 +969,7 @@ function pintarPpto(d, desdeCache) {
   }).join('');
   $('#ppto').innerHTML = `
     <div class="disp-card">
-      <div class="k">${d.usuario === quien ? 'Te queda' : 'A ' + esc(d.usuario) + ' le queda'} para seguir gastando</div>
+      <div class="k">${ambos ? 'Les queda' : d.usuario === quien ? 'Te queda' : 'A ' + esc(d.usuario) + ' le queda'} para seguir gastando</div>
       <div class="v${disp < 0 ? ' neg' : ''}">${fmtEUR(disp)}</div>
       ${disp < 0 ? '<div class="p neg">Te pasaste del plan este mes.</div>' : ''}
       ${notas.map(t => `<div class="p">${esc(t)}</div>`).join('')}
@@ -976,7 +978,7 @@ function pintarPpto(d, desdeCache) {
     <div class="bloque"><div class="barras">${filas}
       <div class="row total"><div class="top2"><span class="n"><i class="pt b-${disp < 0 ? 'neg' : 'disp'}"></i>Te queda</span><span class="m"><b>${fmtEUR(disp)}</b> <small>${pct(disp)}</small></span></div></div>
     </div></div>
-    <p class="vacio">${d.usuario === quien ? 'Ves tus ingresos, tu parte de lo compartido y tus gastos personales.' : 'Estás viendo el presupuesto de ' + esc(d.usuario) + ': sus ingresos, su parte de lo compartido y sus gastos personales.'}</p>
+    <p class="vacio">${ambos ? 'Vista compartida: los ingresos de los dos, todo lo compartido y los gastos personales de los dos.' : d.usuario === quien ? 'Ves tus ingresos, tu parte de lo compartido y tus gastos personales.' : 'Estás viendo el presupuesto de ' + esc(d.usuario) + ': sus ingresos, su parte de lo compartido y sus gastos personales.'}</p>
     ${desdeCache ? '<p class="vacio">Mostrando la última versión guardada…</p>' : ''}`;
 }
 

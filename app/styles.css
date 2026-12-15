@@ -332,6 +332,8 @@ main { padding: 0 12px; }
 
 /* Resumen: selector Mes | Año */
 .seg-res { margin-bottom: 8px; flex: 0 0 auto; }
+.seg-ppto { flex-wrap: wrap; }
+.seg-ppto .todo { flex: 1 0 100%; }
 
 /* Patrimonio */
 .patr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
