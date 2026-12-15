@@ -1,7 +1,7 @@
 /* Gastos F&C — PWA para cargar gastos e ingresos en Google Sheets. */
 'use strict';
 
-const VERSION = '1.8.1';
+const VERSION = '1.8.2';
 
 /* ============================ Utilidades ============================ */
 
@@ -361,6 +361,7 @@ function pintarPerfil() {
 
 function cambiarPerfil(p) {
   quien = p;
+  personaPpto = null;
   LS.set('quien', quien);
   marcar($('#segQuien'), quien);
   if (!f.id) { nuevoForm(f.tipo); }
@@ -873,16 +874,20 @@ function moverPpto(delta) {
   cargarPpto();
 }
 
+// De quién es el presupuesto que se ve: arranca en el perfil propio, se puede ver el del otro.
+let personaPpto = null;
 async function cargarPpto() {
+  const persona = personaPpto || quien;
+  marcar($('#segPpto'), persona);
   $('#pptoLabel').textContent = nombreMes(mesPpto);
-  const clave = 'ppto.' + mesPpto + '.' + quien;
+  const clave = 'ppto.' + mesPpto + '.' + persona;
   const cache = LS.get(clave, null);
   if (cache) pintarPpto(cache, true);
   else $('#ppto').innerHTML = '<p class="vacio">Cargando…</p>';
   try {
-    const data = await api('presupuesto', { mes: mesPpto, usuario: quien });
+    const data = await api('presupuesto', { mes: mesPpto, usuario: persona });
     LS.set(clave, data);
-    if (data.mes === mesPpto) pintarPpto(data, false);
+    if (data.mes === mesPpto && data.usuario === (personaPpto || quien)) pintarPpto(data, false);
   } catch (err) {
     if (!cache) $('#ppto').innerHTML = `<p class="vacio">No se pudo cargar el presupuesto.<br>${esc(err.message)}</p>`;
   }
@@ -962,7 +967,7 @@ function pintarPpto(d, desdeCache) {
   }).join('');
   $('#ppto').innerHTML = `
     <div class="disp-card">
-      <div class="k">Te queda para seguir gastando</div>
+      <div class="k">${d.usuario === quien ? 'Te queda' : 'A ' + esc(d.usuario) + ' le queda'} para seguir gastando</div>
       <div class="v${disp < 0 ? ' neg' : ''}">${fmtEUR(disp)}</div>
       ${disp < 0 ? '<div class="p neg">Te pasaste del plan este mes.</div>' : ''}
       ${notas.map(t => `<div class="p">${esc(t)}</div>`).join('')}
@@ -971,7 +976,7 @@ function pintarPpto(d, desdeCache) {
     <div class="bloque"><div class="barras">${filas}
       <div class="row total"><div class="top2"><span class="n"><i class="pt b-${disp < 0 ? 'neg' : 'disp'}"></i>Te queda</span><span class="m"><b>${fmtEUR(disp)}</b> <small>${pct(disp)}</small></span></div></div>
     </div></div>
-    <p class="vacio">Solo ves tus ingresos, tu parte de lo compartido y tus gastos personales.</p>
+    <p class="vacio">${d.usuario === quien ? 'Ves tus ingresos, tu parte de lo compartido y tus gastos personales.' : 'Estás viendo el presupuesto de ' + esc(d.usuario) + ': sus ingresos, su parte de lo compartido y sus gastos personales.'}</p>
     ${desdeCache ? '<p class="vacio">Mostrando la última versión guardada…</p>' : ''}`;
 }
 
@@ -1306,6 +1311,12 @@ function enlazarGeneral() {
   enlazarDesplegables('#resumen');
   enlazarDesplegables('#anio');
   enlazarDesplegables('#ppto');
+  $('#segPpto').addEventListener('click', e => {
+    const b = e.target.closest('button[data-v]');
+    if (!b || b.dataset.v === (personaPpto || quien)) return;
+    personaPpto = b.dataset.v;
+    cargarPpto();
+  });
   $('#pptoPrev').addEventListener('click', () => moverPpto(-1));
   $('#pptoNext').addEventListener('click', () => moverPpto(1));
   $('#listaFijos').addEventListener('change', async e => {
