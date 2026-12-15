@@ -250,4 +250,43 @@ check(post({ token, action: 'sync', items: [{ id: 'vj3', cargado_por: 'Cami', ti
 }
 post({ token, action: 'sync', items: ['vj1', 'vj2', 'vj3'].map(id => ({ id, estado: 'borrado', editado_en: '2099-01-01T00:00:00Z' })) });
 
+print('\n# Ahorros ESP: fila del mes');
+(function () {
+  const ssF = FAKE[SHEET_FRAN_ID];
+  ssF.sheets = ssF.sheets.filter(x => x.name !== 'Ahorros ESP');
+  const filas = [
+    ['', 'Manual', 'Auto', 'Calcular', 'Calcular', 'Auto', ''],
+    ['Mes', 'EUR Santander', 'Total', ' BTC en EUR ', ' ETH en EUR ', 'Deuda', 'Otra'],
+    [new Date(2026, 10, 1), 100, 'f', 50, 20, '', 'x'],
+    [new Date(2026, 11, 1), 200, 'f', 60, 30, '', 'x'],
+    [new Date(2027, 0, 1), '', '', '', '', '', ''],
+  ];
+  const sh = new FakeSheet(ssF, 'Ahorros ESP', filas, 1000, 26);
+  ssF.sheets.push(sh);
+  sh.formulas['4,3'] = '=SUM(R[0]C[-1]:R[0]C[1])';
+  _props.AHORROS_CANT_BTC = '0.09'; _props.AHORROS_CANT_ETH = '0.5';
+  const llamadas = [];
+  globalThis.UrlFetchApp = { fetch(url) {
+    llamadas.push(url);
+    if (url.indexOf('coingecko') >= 0 && url.indexOf('bitcoin') >= 0) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ market_data: { current_price: { usd: 60000 } } }) };
+    if (url.indexOf('coingecko') >= 0) return { getResponseCode: () => 429, getContentText: () => '' };
+    const t = Date.UTC(2027, 0, 1) / 1000;   // kraken: ETH
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ result: { XETHZUSD: [[t, '2000.0', '0', '0', '0']], last: t } }) };
+  } };
+  check(completarFilaAhorros_(new Date(2027, 0, 1)).omitido, 'el día 1 no hace nada');
+  const r = completarFilaAhorros_(new Date(2027, 0, 2, 7));
+  check(r.fila === 5 && r.modelo === 4, 'usa la fila de enero y copia de diciembre');
+  check(sh._get(5, 2) === '', 'Manual queda vacío');
+  check(sh.formulas['5,3'] === '=SUM(R[0]C[-1]:R[0]C[1])', 'Auto copia la fórmula del último mes completo');
+  check(sh.formulas['5,6'] === undefined && sh._get(5, 6) === '', 'Auto sin fórmula en el modelo no se toca');
+  check(sh._get(5, 4) === 4590, 'BTC = 60000 × 0.09 × 0.85 = 4590');
+  check(sh._get(5, 5) === 850, 'ETH por Kraken si CoinGecko falla = 2000 × 0.5 × 0.85');
+  check(sh._get(5, 7) === '', 'columna sin etiqueta no se toca');
+  const n = llamadas.length;
+  check(completarFilaAhorros_(new Date(2027, 0, 20)).omitido && llamadas.length === n, 'idempotente: no vuelve a calcular');
+  const r2 = completarFilaAhorros_(new Date(2027, 1, 2));
+  check(r2.fila === 6 && sh._get(6, 1).getMonth() === 1 && r2.modelo === 4, 'crea la fila de febrero si no existe');
+  delete _props.AHORROS_CANT_BTC; delete _props.AHORROS_CANT_ETH;
+})();
+
 print('\nTODO OK');

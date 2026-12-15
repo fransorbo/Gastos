@@ -6,7 +6,10 @@
  */
 
 function generarFijosDiario() {
-  return generarFijos_(new Date());
+  const hoy = new Date();
+  try { console.log('Ahorros ESP: ' + JSON.stringify(completarFilaAhorros_(hoy))); }
+  catch (e) { console.error('Ahorros ESP: ' + e); }
+  return generarFijos_(hoy);
 }
 
 function generarFijos_(hoy) {

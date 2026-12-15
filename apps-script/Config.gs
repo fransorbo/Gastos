@@ -10,6 +10,7 @@ const TAB = {
   AMBOS: 'Detalle Ambos',
   CAMILA: 'Detalle Camila',
   FRAN: 'Gastos Fran',           // en Cuentas Esp
+  AHORROS: 'Ahorros ESP',        // en Cuentas Esp (solo Fran)
   MOVIMIENTOS: 'Movimientos',
   CONFIG: 'Config',
   FIJOS: 'Fijos',

@@ -17,6 +17,7 @@ FakeRange.prototype = {
   getFormulasR1C1() { const out = []; for (let i = 0; i < this.nr; i++) { const row = []; for (let j = 0; j < this.nc; j++) row.push(this.sh.formulas[(this.r + i) + ',' + (this.c + j)] || ''); out.push(row); } return out; },
   setFormulaR1C1(f) {
     this.sh.formulas[this.r + ',' + this.c] = f;
+    if (!/YEAR|MONTH/.test(f)) { this.sh._set(this.r, this.c, '=' + f); return this; }
     let d = this.sh._get(this.r, 4);
     if (typeof d === 'string') { const [y, m, dd] = d.split('-').map(Number); d = new Date(y, m - 1, dd); }
     this.sh._set(this.r, this.c, /YEAR/.test(f) ? d.getFullYear() : d.getMonth() + 1);

@@ -66,7 +66,7 @@ function ssFran_() {
   return _cache.ssF || (_cache.ssF = SpreadsheetApp.openById(SHEET_FRAN_ID));
 }
 function hoja_(nombre) {
-  const ss = nombre === TAB.FRAN ? ssFran_() : ssCompartido_();
+  const ss = (nombre === TAB.FRAN || nombre === TAB.AHORROS) ? ssFran_() : ssCompartido_();
   const sh = ss.getSheetByName(nombre);
   if (!sh) throw new Error('No existe la tab "' + nombre + '". ¿Ejecutaste setup()?');
   return sh;
