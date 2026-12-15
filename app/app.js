@@ -1,7 +1,7 @@
 /* Gastos F&C — PWA para cargar gastos e ingresos en Google Sheets. */
 'use strict';
 
-const VERSION = '1.7.1';
+const VERSION = '1.8.0';
 
 /* ============================ Utilidades ============================ */
 
@@ -365,8 +365,8 @@ function cambiarPerfil(p) {
   if (!f.id) { nuevoForm(f.tipo); }
   pintarForm();
   if (vistaActual === 'movs') renderMovs();
-  if (vistaActual === 'resumen') cargarResumen();
-  if (vistaActual === 'anio') cargarAnio();
+  if (vistaActual === 'resumen') recargarResumen();
+  if (vistaActual === 'patr') cargarPatr();
   toast('Perfil de ' + quien);
 }
 
@@ -575,8 +575,8 @@ async function borrar(movOLista) {
   renderMovs();
   actualizarBadge();
   await sincronizar();
-  if (vistaActual === 'resumen') cargarResumen();
-  if (vistaActual === 'anio') cargarAnio();
+  if (vistaActual === 'resumen') recargarResumen();
+  if (vistaActual === 'patr') cargarPatr();
 }
 
 /* ============================ Sincronización ============================ */
@@ -643,7 +643,7 @@ async function actualizarBadge() {
 /* ============================ Vistas ============================ */
 
 let vistaActual = 'cargar';
-const TITULOS = { cargar: 'Cargar', movs: 'Movimientos', resumen: 'Mes', anio: 'Año', ppto: 'Presupuesto', ajustes: 'Ajustes' };
+const TITULOS = { cargar: 'Cargar', movs: 'Movimientos', resumen: 'Resumen', ppto: 'Presupuesto', patr: 'Patrimonio', ajustes: 'Ajustes' };
 
 function irA(v) {
   vistaActual = v;
@@ -652,9 +652,9 @@ function irA(v) {
   $('#titulo').textContent = TITULOS[v];
   window.scrollTo(0, 0);
   if (v === 'movs') { renderMovs(); refrescarMovs(); }
-  if (v === 'resumen') cargarResumen();
-  if (v === 'anio') cargarAnio();
+  if (v === 'resumen') recargarResumen();
   if (v === 'ppto') cargarPpto();
+  if (v === 'patr') cargarPatr();
   if (v === 'ajustes') { pintarAjustes(); cargarFijos(); }
 }
 
@@ -773,6 +773,21 @@ function enlazarDesplegables(sel) {
     row.classList.toggle('abierta', abrir);
     if (abrir) resumenAbiertas.add(row.dataset.clave); else resumenAbiertas.delete(row.dataset.clave);
   });
+}
+
+/* ---------- Resumen: Mes | Año ---------- */
+
+let subResumen = LS.get('subResumen', 'mes') === 'anio' ? 'anio' : 'mes';
+
+function mostrarSubResumen() {
+  marcar($('#segResumen'), subResumen);
+  $('#subMes').hidden = subResumen !== 'mes';
+  $('#subAnio').hidden = subResumen !== 'anio';
+}
+
+function recargarResumen() {
+  mostrarSubResumen();
+  if (subResumen === 'anio') cargarAnio(); else cargarResumen();
 }
 
 /* ---------- Mes ---------- */
@@ -957,6 +972,94 @@ function pintarPpto(d, desdeCache) {
     </div></div>
     <p class="vacio">Solo ves tus ingresos, tu parte de lo compartido y tus gastos personales.</p>
     ${desdeCache ? '<p class="vacio">Mostrando la última versión guardada…</p>' : ''}`;
+}
+
+/* ---------- Patrimonio ---------- */
+
+let mesPatr = hoyStr().slice(0, 7);
+let patrDatos = null;
+
+function moverPatr(delta) {
+  const [y, m] = mesPatr.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  mesPatr = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  cargarPatr();
+}
+
+async function cargarPatr() {
+  $('#patrLabel').textContent = nombreMes(mesPatr);
+  $('#patrNext').disabled = mesPatr >= hoyStr().slice(0, 7);
+  const clave = 'patr.' + mesPatr + '.' + quien;
+  const cache = LS.get(clave, null);
+  if (cache) pintarPatr(cache, true);
+  else $('#patr').innerHTML = '<p class="vacio">Cargando…</p>';
+  try {
+    const data = await api('patrimonio', { mes: mesPatr, usuario: quien });
+    LS.set(clave, data);
+    if (data.mes === mesPatr) pintarPatr(data, false);
+  } catch (err) {
+    if (!cache) $('#patr').innerHTML = `<p class="vacio">No se pudo cargar el patrimonio.<br>${esc(err.message)}</p>`;
+  }
+}
+
+function varPct(v, etiqueta) {
+  if (v === null || v === undefined) return `<span class="var">${etiqueta} —</span>`;
+  const s = (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + '%';
+  return `<span class="var ${v > 0 ? 'sube' : v < 0 ? 'baja' : ''}">${etiqueta} <b>${s}</b></span>`;
+}
+
+const numInput = v => v === null || v === undefined ? '' : String(v).replace('.', ',');
+
+function pintarPatr(d, desdeCache) {
+  patrDatos = d;
+  const tarj = d.valores.map(v => `
+    <div class="patr-card c-${v.clave}${v.clave === 'patrimonio' ? ' grande' : ''}">
+      <span class="mini">${esc(v.nombre)}</span>
+      <strong>${v.valor === null ? '—' : fmtEUR(v.valor)}</strong>
+      <div class="vars">${varPct(v.mom, 'vs mes ant.')}${varPct(v.yoy, 'vs año ant.')}</div>
+    </div>`).join('');
+  const futuro = d.mes > hoyStr().slice(0, 7);
+  const campos = d.campos.map(c => `
+    <label class="patr-campo">
+      <span>${esc(c.nombre)}${c.moneda === 'USD' ? ' <small>(USD)</small>' : ''}</span>
+      <input data-col="${c.col}" inputmode="decimal" autocomplete="off" autocorrect="off" placeholder="0" value="${esc(numInput(c.valor))}">
+    </label>`).join('');
+  const otros = d.faltan.filter(x => x.duenio !== quien);
+  const mios = d.faltan.filter(x => x.duenio === quien);
+  $('#patr').innerHTML = `
+    <div class="patr-grid">${tarj}</div>
+    ${d.existe ? '' : '<p class="vacio">Este mes todavía no tiene fila en Ahorros ESP: se crea el día 2 o cuando guardes tus valores.</p>'}
+    ${futuro ? '' : `<div class="card">
+      <span class="mini">Tus valores de ${esc(nombreMes(d.mes))}</span>
+      ${campos || '<p class="vacio">No tienes valores para cargar.</p>'}
+      ${campos ? '<button id="patrGuardar" class="btn">Guardar</button>' : ''}
+      ${mios.length ? `<p class="mini">Te falta cargar: ${mios.map(x => esc(x.nombre)).join(', ')}</p>` : ''}
+      ${otros.length ? `<p class="mini">A ${otros[0].duenio} le falta: ${otros.map(x => esc(x.nombre)).join(', ')}</p>` : ''}
+    </div>`}
+    ${desdeCache ? '<p class="vacio">Mostrando la última versión guardada…</p>' : ''}`;
+}
+
+async function guardarPatr() {
+  const d = patrDatos;
+  if (!d) return;
+  const valores = {};
+  $$('#patr input[data-col]').forEach(inp => {
+    const c = d.campos.find(x => String(x.col) === inp.dataset.col);
+    const nuevo = inp.value.trim();
+    if (nuevo !== numInput(c.valor)) valores[inp.dataset.col] = nuevo;
+  });
+  if (!Object.keys(valores).length) { toast('No hay cambios'); return; }
+  const btn = $('#patrGuardar');
+  btn.disabled = true; btn.textContent = 'Guardando…';
+  try {
+    const data = await api('patrimonioGuardar', { mes: d.mes, usuario: quien, valores });
+    LS.set('patr.' + d.mes + '.' + quien, data);
+    if (data.mes === mesPatr) pintarPatr(data, false);
+    toast('Guardado ✓');
+  } catch (err) {
+    btn.disabled = false; btn.textContent = 'Guardar';
+    toast('No se pudo guardar: ' + err.message, 3500);
+  }
 }
 
 /* ---------- Año ---------- */
@@ -1188,6 +1291,16 @@ function enlazarGeneral() {
   $('#mesNext').addEventListener('click', () => moverMes(1));
   $('#anioPrev').addEventListener('click', () => moverAnio(-1));
   $('#anioNext').addEventListener('click', () => moverAnio(1));
+  $('#segResumen').addEventListener('click', e => {
+    const b = e.target.closest('button[data-v]');
+    if (!b || b.dataset.v === subResumen) return;
+    subResumen = b.dataset.v;
+    LS.set('subResumen', subResumen);
+    recargarResumen();
+  });
+  $('#patrPrev').addEventListener('click', () => moverPatr(-1));
+  $('#patrNext').addEventListener('click', () => moverPatr(1));
+  $('#patr').addEventListener('click', e => { if (e.target.closest('#patrGuardar')) guardarPatr(); });
   enlazarDesplegables('#resumen');
   enlazarDesplegables('#anio');
   enlazarDesplegables('#ppto');

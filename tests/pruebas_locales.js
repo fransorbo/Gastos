@@ -289,4 +289,51 @@ print('\n# Ahorros ESP: fila del mes');
   delete _props.AHORROS_CANT_BTC; delete _props.AHORROS_CANT_ETH;
 })();
 
+print('\n# Patrimonio');
+(function () {
+  const ssF = FAKE[SHEET_FRAN_ID];
+  ssF.sheets = ssF.sheets.filter(x => x.name !== 'Ahorros ESP');
+  const H = ['Mes', 'EUR Santander', 'Sabadell EUR Compartido', 'Total Compartido EUR', 'CAMI EUR CASH', 'USD cash', 'Solo Fran', 'Solo Cami', ' Patrimonio Neto '];
+  const T = ['', 'Manual', 'Manual', 'Auto', 'Manual', 'Manual', 'Auto', 'Auto', 'Auto'];
+  const filas = [T, H];
+  const hoy = new Date();
+  for (let k = 13; k >= 1; k--) {      // 13 meses completos hasta el mes pasado
+    const d = new Date(hoy.getFullYear(), hoy.getMonth() - k, 1);
+    filas.push([d, 100, 50, 50, 10, 5, 1000 + (13 - k) * 10, 500, 2000 + (13 - k) * 100]);
+  }
+  const sh = new FakeSheet(ssF, 'Ahorros ESP', filas, 1000, 26);
+  ssF.sheets.push(sh);
+  const mesDe = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  const pas = mesDe(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1));
+  const p = patrimonio_(pas, 'Fran');
+  const pn = p.valores.find(v => v.clave === 'patrimonio');
+  check(p.existe && pn.valor === 3200, 'patrimonio neto del mes pasado');
+  check(Math.abs(pn.mom - 100 / 3100) < 1e-9, 'variación vs mes anterior');
+  check(Math.abs(pn.yoy - 1200 / 2000) < 1e-9, 'variación vs 12 meses antes');
+  check(p.campos.map(c => c.nombre).join() === 'EUR Santander,USD cash', 'Fran carga sus campos');
+  check(p.campos.find(c => c.nombre === 'USD cash').moneda === 'USD', 'USD cash en dólares');
+  const pc = patrimonio_(pas, 'Cami');
+  check(pc.campos.map(c => c.nombre).join() === 'Sabadell EUR Compartido,CAMI EUR CASH', 'Cami carga sus 2 + Sabadell');
+  check(pc.valores.find(v => v.clave === 'fran').valor === 1120, 'Cami ve todos los valores');
+  const act = mesDe(hoy);
+  const vacio = patrimonio_(act, 'Fran');
+  check(!vacio.existe && vacio.faltan.length === 4, 'mes actual sin fila: faltan los 4 manuales');
+  let err = ''; try { patrimonioGuardar_(act, 'Fran', { 3: 10 }); } catch (e) { err = e.message; }
+  check(/lo carga Cami/.test(err), 'Fran no puede cargar lo de Cami');
+  err = ''; try { patrimonioGuardar_(act, 'Fran', { 4: 10 }); } catch (e) { err = e.message; }
+  check(/no es de carga manual/.test(err), 'no se puede pisar una columna Auto');
+  const g = patrimonioGuardar_(act, 'Fran', { 2: '1.234,5', 6: 40 });
+  const fila = sh.getLastRow();
+  check(g.existe && sh._get(fila, 2) === 1234.5 && sh._get(fila, 6) === 40, 'guarda (crea la fila del mes y acepta 1.234,5)');
+  check(sh._get(fila, 1).getMonth() === hoy.getMonth() && sh._get(fila, 1).getDate() === 1, 'fila nueva con fecha día 1 del mes');
+  check(g.campos.find(c => c.col === 2).valor === 1234.5 && g.faltan.length === 2, 'devuelve lo guardado y lo que falta');
+  patrimonioGuardar_(act, 'Fran', { 2: '' });
+  check(sh._get(fila, 2) === '', 'vaciar un campo');
+  const fut = mesDe(new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1));
+  err = ''; try { patrimonioGuardar_(fut, 'Cami', { 3: 1 }); } catch (e) { err = e.message; }
+  check(/futuro/.test(err), 'no deja cargar meses futuros');
+  check(JSON.parse(doPost({ postData: { contents: JSON.stringify({ token, action: 'patrimonio', mes: pas, usuario: 'Cami' }) } }).s).ok, 'acción patrimonio por doPost');
+  check(!JSON.parse(doPost({ postData: { contents: JSON.stringify({ token, action: 'patrimonio', mes: pas, usuario: 'Otro' }) } }).s).ok, 'usuario inválido rechazado');
+})();
+
 print('\nTODO OK');

@@ -125,6 +125,27 @@ class H(SimpleHTTPRequestHandler):
             disp = round(ing - sum(p['importe'] for p in pasos[1:]), 2)
             return self._send({'ok': True, 'data': {'mes': body['mes'], 'usuario': body['usuario'], 'ingresos': {'cobrado': 0 if feb else ing, 'aCobrar': 2500 if feb else 0, 'esperado': 2500 if feb else 0},
                 'meta': 0.33 if feb else 0, 'pct': 0.575, 'aporte': 1035, 'pasos': pasos, 'disponible': disp}})
+        if a in ('patrimonio', 'patrimonioGuardar'):
+            P = STATE.setdefault('patr', {})
+            CAMPOS = [(2, 'EUR Santander', 'EUR', 'Fran'), (3, 'EUR Trade', 'EUR', 'Fran'), (6, 'Sabadell EUR Compartido', 'EUR', 'Cami'),
+                      (7, 'Cash EUR Compartido', 'EUR', 'Fran'), (9, 'CAMI EUR CASH', 'EUR', 'Cami'), (12, 'USD cash', 'USD', 'Fran')]
+            mes = body['mes']
+            vals = P.setdefault(mes, {2: 1506, 3: 15795, 6: 8456, 7: 185, 9: 3650, 12: 50} if mes <= '2026-12' else {})
+            if a == 'patrimonioGuardar':
+                if mes > '2026-12': pass
+                for k, v in (body.get('valores') or {}).items():
+                    k = int(k)
+                    dueno = next(c[3] for c in CAMPOS if c[0] == k)
+                    if dueno != body['usuario']: return self._send({'ok': False, 'error': 'lo carga ' + dueno})
+                    if v in ('', None): vals.pop(k, None)
+                    else: vals[k] = float(str(v).replace('.', '').replace(',', '.')) if isinstance(v, str) else v
+            existe = mes <= '2026-12' or bool(vals)
+            V = lambda c, v, mom, yoy: {'clave': c, 'nombre': {'patrimonio': 'Patrimonio neto', 'compartido': 'Total compartido', 'fran': 'Solo Fran', 'cami': 'Solo Cami'}[c], 'valor': v, 'mom': mom, 'yoy': yoy}
+            valores = [V('patrimonio', 48956, -0.0515, 0.799), V('compartido', 8641, -0.156, None), V('fran', 27406, -0.0878, 0.67), V('cami', 21550, -0.0009, 0.988)] if existe else [V(c, None, None, None) for c in ('patrimonio', 'compartido', 'fran', 'cami')]
+            campos = [{'col': c[0], 'nombre': c[1], 'moneda': c[2], 'duenio': c[3], 'valor': vals.get(c[0])} for c in CAMPOS]
+            return self._send({'ok': True, 'data': {'mes': mes, 'existe': existe, 'valores': valores,
+                'campos': [c for c in campos if c['duenio'] == body['usuario']],
+                'faltan': [{'nombre': c['nombre'], 'duenio': c['duenio']} for c in campos if c['valor'] is None]}})
         if a == 'fijos': return self._send({'ok': True, 'data': STATE['fijos']})
         if a == 'fijoToggle':
             for f in STATE['fijos']:

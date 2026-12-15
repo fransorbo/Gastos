@@ -117,24 +117,28 @@
       <p id="movsVacio" class="vacio" hidden>No hay movimientos todavía.</p>
     </section>
 
-    <!-- ======================= MES ======================= -->
+    <!-- ======================= RESUMEN (Mes | Año) ======================= -->
     <section id="v-resumen" class="vista">
-      <div class="mesnav">
-        <button id="mesPrev" aria-label="Mes anterior">‹</button>
-        <strong id="mesLabel"></strong>
-        <button id="mesNext" aria-label="Mes siguiente">›</button>
+      <div class="seg seg-res" id="segResumen">
+        <button type="button" data-v="mes" class="on">Mes</button>
+        <button type="button" data-v="anio">Año</button>
       </div>
-      <div id="resumen"></div>
-    </section>
-
-    <!-- ======================= AÑO ======================= -->
-    <section id="v-anio" class="vista">
-      <div class="mesnav">
-        <button id="anioPrev" aria-label="Año anterior">‹</button>
-        <strong id="anioLabel"></strong>
-        <button id="anioNext" aria-label="Año siguiente">›</button>
+      <div id="subMes">
+        <div class="mesnav">
+          <button id="mesPrev" aria-label="Mes anterior">‹</button>
+          <strong id="mesLabel"></strong>
+          <button id="mesNext" aria-label="Mes siguiente">›</button>
+        </div>
+        <div id="resumen"></div>
       </div>
-      <div id="anio"></div>
+      <div id="subAnio" hidden>
+        <div class="mesnav">
+          <button id="anioPrev" aria-label="Año anterior">‹</button>
+          <strong id="anioLabel"></strong>
+          <button id="anioNext" aria-label="Año siguiente">›</button>
+        </div>
+        <div id="anio"></div>
+      </div>
     </section>
 
     <!-- ======================= PRESUPUESTO ======================= -->
@@ -145,6 +149,16 @@
         <button id="pptoNext" aria-label="Mes siguiente">›</button>
       </div>
       <div id="ppto"></div>
+    </section>
+
+    <!-- ======================= PATRIMONIO ======================= -->
+    <section id="v-patr" class="vista">
+      <div class="mesnav">
+        <button id="patrPrev" aria-label="Mes anterior">‹</button>
+        <strong id="patrLabel"></strong>
+        <button id="patrNext" aria-label="Mes siguiente">›</button>
+      </div>
+      <div id="patr"></div>
     </section>
 
     <!-- ======================= AJUSTES ======================= -->
@@ -184,9 +198,9 @@
   <nav class="tabs">
     <button data-vista="cargar" class="on"><span>➕</span>Cargar</button>
     <button data-vista="movs"><span>🧾</span>Movimientos</button>
-    <button data-vista="resumen"><span>📊</span>Mes</button>
-    <button data-vista="anio"><span>📅</span>Año</button>
+    <button data-vista="resumen"><span>📊</span>Resumen</button>
     <button data-vista="ppto"><span>🎯</span>Presupuesto</button>
+    <button data-vista="patr"><span>💰</span>Patrimonio</button>
     <button data-vista="ajustes"><span>⚙️</span>Ajustes</button>
   </nav>
 

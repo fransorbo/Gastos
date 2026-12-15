@@ -9,6 +9,8 @@
  *   resumen    → { mes: 'AAAA-MM', usuario: 'Fran'|'Cami' } (incluye el mes anterior para comparar)
  *   resumenAnio→ { anio: 2026, usuario } año vs mismos meses del año anterior y presupuesto anual
  *   presupuesto→ { mes: '2026-12', usuario } cascada del mes de esa persona (ingresos, fijos, variables, gustos, ahorro)
+ *   patrimonio → { mes: '2026-12', usuario } valores de Ahorros ESP (Cuentas Esp) y los campos Manual de esa persona
+ *   patrimonioGuardar → { mes, usuario, valores: { col: número } } guarda los Manual de esa persona
  *   nuevoViaje → { nombre: 'PAR 27' } agrega un viaje (subcategoría de Viajes) en Config
  *   fijos      → lista de la tab Fijos
  *   fijoToggle → { fila, activo }
@@ -35,6 +37,8 @@ function doPost(e) {
       case 'resumen': return json_({ ok: true, data: resumenMes_(req.mes, req.usuario) });
       case 'resumenAnio': return json_({ ok: true, data: resumenAnio_(req.anio, req.usuario) });
       case 'presupuesto': return json_({ ok: true, data: presupuesto_(req.mes, req.usuario) });
+      case 'patrimonio': return json_({ ok: true, data: patrimonio_(req.mes, usuarioValido_(req.usuario)) });
+      case 'patrimonioGuardar': return json_({ ok: true, data: patrimonioGuardar_(req.mes, usuarioValido_(req.usuario), req.valores) });
       case 'nuevoViaje': return json_({ ok: true, data: nuevoViaje_(req.nombre) });
       case 'fijos': return json_({ ok: true, data: listarFijos_() });
       case 'fijoToggle': return json_({ ok: true, data: toggleFijo_(req.fila, req.activo) });
@@ -53,6 +57,11 @@ function json_(obj) {
 function tokenValido_(token) {
   const real = PropertiesService.getScriptProperties().getProperty('APP_TOKEN');
   return !!real && typeof token === 'string' && token === real;
+}
+
+function usuarioValido_(u) {
+  if (u !== 'Fran' && u !== 'Cami') throw new Error('Usuario inválido');
+  return u;
 }
 
 /* ================================ Acceso a sheets ================================ */
