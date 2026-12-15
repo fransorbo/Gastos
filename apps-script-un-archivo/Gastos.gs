@@ -11,7 +11,7 @@
  */
 
 const SHEET_COMPARTIDO_ID = '19P7CPBqHj_VhZXUBFJDswVSKfDmyxgukBUW3JsHHYyQ';
-const SHEET_FRAN_ID = '1LwdI9gft-wjjTgaa8xShdnbhHB3_w_Q7ZEGH2BCOtCs';
+const SHEET_FRAN_ID = '1dPGpzqAESgG5OV9hDjPY3jMUmTovZxpL1pToOlPAyV8';
 
 const TAB = {
   AMBOS: 'Detalle Ambos',
