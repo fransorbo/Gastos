@@ -1,7 +1,7 @@
 /* Gastos F&C — PWA para cargar gastos e ingresos en Google Sheets. */
 'use strict';
 
-const VERSION = '1.9.0';
+const VERSION = '1.9.1';
 
 /* ============================ Utilidades ============================ */
 
@@ -503,12 +503,35 @@ function enlazarForm() {
   $('#form').addEventListener('submit', e => { e.preventDefault(); guardar(); });
 }
 
+// Evita guardar dos veces lo mismo: mientras se guarda se ignoran los toques extra (el 26-12 un
+// Mercadona quedó 9 veces por tocar Guardar seguido) y si se repite el mismo gasto en 2 minutos, pregunta.
+let guardando = false;
+let ultimoGuardado = null; // { firma, t }
+const REPETIDO_MS = 2 * 60 * 1000;
+
 async function guardar() {
+  if (guardando) return;
+  guardando = true;
+  try { await guardarAhora(); }
+  finally { setTimeout(() => { guardando = false; }, 800); }
+}
+
+function firmaForm(importe) {
+  return JSON.stringify([f.tipo, importe, f.tipo === 'Gasto' ? f.categoria_app : '', f.tipo === 'Movimiento' ? f.desde + '>' + f.hacia : '',
+    f.tipo === 'Ingreso' ? f.tipo_ingreso : '', (f.detalle || '').trim().toLowerCase(), f.fecha, f.pagado_por, f.personal_o_compartido]);
+}
+
+async function guardarAhora() {
   const importe = parseImporte($('#importe').value);
   if (!(importe > 0)) { toast('Pon un importe'); $('#importe').focus(); return; }
   if (f.tipo === 'Gasto' && !f.categoria_app) { toast(f.grupo ? 'Elige una subcategoría' : 'Elige una categoría'); return; }
   if (f.tipo === 'Movimiento' && (!f.desde || !f.hacia)) { toast('Elegí desde qué cuenta y hacia cuál'); return; }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.fecha)) { toast('Fecha inválida'); return; }
+  const firma = firmaForm(importe);
+  if (!f.id && ultimoGuardado && ultimoGuardado.firma === firma && Date.now() - ultimoGuardado.t < REPETIDO_MS) {
+    const seg = Math.max(1, Math.round((Date.now() - ultimoGuardado.t) / 1000));
+    if (!confirm(`Ya guardaste este ${f.tipo.toLowerCase()} de ${fmtEUR(importe)} hace ${seg} s.\n¿Guardarlo otra vez?`)) return;
+  }
   haptic();
 
   const ahora = new Date().toISOString();
@@ -554,6 +577,7 @@ async function guardar() {
 
   try {
     for (const m of movs) await DB.put(m);
+    if (!eraEdicion) ultimoGuardado = { firma, t: Date.now() };
   } catch (err) {
     toast('No se pudo guardar en el móvil: ' + err.message, 4000);
     return;
